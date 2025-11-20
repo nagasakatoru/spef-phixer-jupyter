@@ -1,0 +1,23 @@
+
+# Example configuration for SpeF-Phixer pipeline
+
+paths:
+  annotation_csv: "data/annotation.csv"
+  scrna_expression_csv: "data/cells_expression_with_classification.csv"
+  output_dir: "output/"
+
+bootstrap:
+  n_bootstrap: 200
+  min_cells_per_gene: 20
+
+gam:
+  enable: true
+  spline_basis: 10
+
+overlay:
+  enable: true
+  only_mediated_and_converged: true
+
+phi_mixing:
+  threshold_edge: 0.02
+  threshold_triplet: 0.05

@@ -1,33 +1,76 @@
-"""SpeF-Phixer: downstream pipeline for spatial causal triplet analysis.
+"""
+SpeF-Phixer: Spatial transcriptomics causal gene triplet analysis
+==================================================================
 
-This package provides a minimal but functional implementation of the
-Jupyter-oriented SpeF-Phixer pipeline:
+A pipeline for discovering causal gene triplets in spatial transcriptomics data
+using φ-mixing analysis and bootstrap consensus estimation.
 
-- Load AI-detected cells (annotation.csv)
-- Load scRNA-seq expression bank (cells_expression_with_classification.csv)
-- Map expression profiles onto AI-derived cells
-- Run bootstrap-based triplet consensus estimation
-- Fit GAM models to classify converged / mediated triplets
-- Generate simple overlay visualizations
+Main Components
+---------------
+- scrna.py: Core analysis engine (integrated mapping, bootstrap, GAM, overlay)
+- pipeline.py: High-level pipeline interface with YAML configuration
+- overlay.py: Visualization functions for spatial gene expression patterns
+
+Basic Usage
+-----------
+```python
+from spef_phixer.pipeline import run_spef_phixer
+
+# Run complete pipeline from config
+result = run_spef_phixer("config.yaml")
+
+# Access results
+consensus_triplets = result["triplets"]
+consensus_edges = result["edges"]
+mapped_cells = result["rep_cells"]
+```
+
+Configuration
+-------------
+Create a YAML config file with the following structure:
+
+```yaml
+DATA:
+  df_all_classes: "path/to/annotation.csv"
+  MODEL_DIR: "path/to/model_dir"
+  image_path: "path/to/image.jpg"
+  width: 802
+  height: 802
+  patch_width: 802
+  um_per_pixel: 0.5
+
+BOOTSTRAP:
+  B: 300
+  tau_consensus: 0.60
+  neighbor_topk: 80
+
+OUTPUT:
+  WORK_DIR: "path/to/output"
+```
+
+Output Files
+------------
+- consensus_triplets.csv: High-confidence gene triplets
+- representative_triplets.csv: Top-ranked triplets
+- consensus_edges.csv: Gene-gene regulatory edges
+- overlays/: Spatial visualization images
 
 Notes
 -----
-* This implementation is designed as a reference / demo pipeline.
-  It intentionally avoids using any institution-specific dependencies.
-* The true φ-mixing implementation from the production SpeF-Phixer
-  codebase is not included here; instead, we use simple correlation-based
-  scores as a placeholder for directed dependence.
-* You are encouraged to replace these internals with your own
-  φ-mixing and triplet scoring implementation.
+- This package uses the original scrna.py implementation
+- Requires modification of scrna.py for Windows compatibility
+  (see README.md for details)
+- Generates spatial overlays when image is provided
+
+Version
+-------
+0.1.0
 """
 
+from .pipeline import run_spef_phixer
 
 __all__ = [
-    "pipeline",
-    "mapping",
-    "bootstrap",
-    "gam_analysis",
-    "overlay",
+    "run_spef_phixer",
 ]
 
 __version__ = "0.1.0"

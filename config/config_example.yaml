@@ -1,23 +1,29 @@
+DATA:
+  df_all_classes: "../data/example_patch/annotation.csv"
+  MODEL_DIR: "../data/example_patch"
+  MARKING_LIST: null
+  image_path: "../data/example_patch/patch_001.jpg"
+  width: 802
+  height: 802
+  patch_width: 802
+  um_per_pixel: 0.5
+  Lev: {}
 
-# Example configuration for SpeF-Phixer pipeline
+BOOTSTRAP:
+  B: 300
+  tau_consensus: 0.60
+  seed_master: 20251031
+  neighbor_topk: 80
+  edge_percentile: 80
+  path_score_threshold: 0.20
+  topK_save: 8000
+  bootstrap_frac: 0.8
+  spatial_knn: 16
+  w_asym: 0.7
 
-paths:
-  annotation_csv: "data/annotation.csv"
-  scrna_expression_csv: "data/cells_expression_with_classification.csv"
-  output_dir: "output/"
+OVERLAY:
+  max_overlays_total: 500
+  max_overlays_per_anchor: 30
 
-bootstrap:
-  n_bootstrap: 200
-  min_cells_per_gene: 20
-
-gam:
-  enable: true
-  spline_basis: 10
-
-overlay:
-  enable: true
-  only_mediated_and_converged: true
-
-phi_mixing:
-  threshold_edge: 0.02
-  threshold_triplet: 0.05
+OUTPUT:
+  WORK_DIR: "../output/example_patch"

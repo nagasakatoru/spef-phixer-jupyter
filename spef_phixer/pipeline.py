@@ -1,154 +1,161 @@
-import yaml
-import pandas as pd
+"""
+SpeF-Phixer Pipeline
+====================
+
+Clean and professional pipeline for spatial transcriptomics analysis.
+
+Requirements:
+    - Place original scrna.py in spef_phixer/ directory
+    - Add type hints to scrna.py (at the top):
+        from __future__ import annotations
+        from typing import Any, Dict, List, Tuple, Optional
+"""
+
+from __future__ import annotations
+
 from pathlib import Path
-from typing import Dict, Any
+from typing import Any, Dict
 
-from .mapping import map_expression_to_cells
-from .bootstrap import run_bootstrap_triplets
-from .gam_analysis import run_gam_for_triplets
-from .overlay import generate_overlays
-
-
-def _resolve_paths(config: Dict[str, Any], config_dir: Path) -> Dict[str, Any]:
-    """Resolve relative paths in the config with respect to the config file.
-
-    This allows users to run the pipeline from arbitrary working directories.
-    """
-    cfg = dict(config)  # shallow copy
-
-    paths = cfg.get("paths", {})
-    resolved_paths = {}
-    for key, value in paths.items():
-        if value is None:
-            resolved_paths[key] = None
-        else:
-            p = Path(value)
-            if not p.is_absolute():
-                p = (config_dir / p).resolve()
-            resolved_paths[key] = p
-    cfg["paths"] = resolved_paths
-    return cfg
+import pandas as pd
+from yaml import safe_load
+from PIL import Image
 
 
-def run_spef_phixer(config_path: str) -> None:
-    """Run the full SpeF-Phixer downstream pipeline.
-
-    Parameters
-    ----------
-    config_path : str
-        Path to a YAML configuration file. Expected structure:
-
-        paths:
-          annotation_csv: "data/annotation.csv"
-          scrna_expression_csv: "data/cells_expression_with_classification.csv"
-          output_dir: "output/"
-
-        bootstrap:
-          n_bootstrap: 200
-          min_cells_per_gene: 20
-
-        gam:
-          enable: true
-          spline_basis: 10
-
-        overlay:
-          enable: true
-          only_mediated_and_converged: true
-
-        phi_mixing:
-          threshold_edge: 0.02
-          threshold_triplet: 0.05
-    """
-    config_path = Path(config_path).resolve()
-    with open(config_path, "r", encoding="utf-8") as f:
-        raw_cfg = yaml.safe_load(f)
-
-    cfg = _resolve_paths(raw_cfg, config_dir=config_path.parent)
-
-    paths = cfg.get("paths", {})
-    annotation_csv = paths.get("annotation_csv")
-    scrna_csv = paths.get("scrna_expression_csv")
-    output_dir = paths.get("output_dir")
-
-    if annotation_csv is None or scrna_csv is None or output_dir is None:
-        raise ValueError("paths.annotation_csv, paths.scrna_expression_csv, and paths.output_dir must be set in the config.")
-
-    output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    print(f"[INFO] Config loaded from: {config_path}")
-    print(f"[INFO] Annotation CSV: {annotation_csv}")
-    print(f"[INFO] scRNA expression CSV: {scrna_csv}")
-    print(f"[INFO] Output directory: {output_dir}")
-
-    # ------------------------------------------------------------------
-    # 1. Load input tables
-    # ------------------------------------------------------------------
-    print("[INFO] Loading annotation...")
-    anno = pd.read_csv(annotation_csv)
-
-    print("[INFO] Loading scRNA expression bank...")
-    scrna = pd.read_csv(scrna_csv)
-
-    # ------------------------------------------------------------------
-    # 2. Map scRNA expression profiles onto AI-derived cells
-    # ------------------------------------------------------------------
-    print("[INFO] Mapping expression profiles to AI-detected cells...")
-    mapped_long = map_expression_to_cells(anno, scrna)
-    mapped_long.to_csv(output_dir / "mapped_cells_long.csv", index=False)
-
-    # ------------------------------------------------------------------
-    # 3. Bootstrap-based triplet consensus estimation
-    # ------------------------------------------------------------------
-    print("[INFO] Running bootstrap consensus for triplets...")
-    bootstrap_cfg = cfg.get("bootstrap", {})
-    triplet_results = run_bootstrap_triplets(
-        mapped_long,
-        n_bootstrap=int(bootstrap_cfg.get("n_bootstrap", 200)),
-        min_cells_per_gene=int(bootstrap_cfg.get("min_cells_per_gene", 20)),
-        edge_threshold=float(cfg.get("phi_mixing", {}).get("threshold_edge", 0.02)),
-        triplet_threshold=float(cfg.get("phi_mixing", {}).get("threshold_triplet", 0.05)),
-        work_dir=output_dir,
-    )
-
-    consensus_triplets = triplet_results["consensus_triplets"]
-    representative_triplets = triplet_results["representative_triplets"]
-
-    consensus_triplets.to_csv(output_dir / "consensus_triplets.csv", index=False)
-    representative_triplets.to_csv(output_dir / "representative_triplets.csv", index=False)
-
-    # ------------------------------------------------------------------
-    # 4. GAM-based mediation / convergence analysis
-    # ------------------------------------------------------------------
-    gam_cfg = cfg.get("gam", {})
-    if bool(gam_cfg.get("enable", True)) and not consensus_triplets.empty:
-        print("[INFO] Running GAM analysis for consensus triplets...")
-        gam_results = run_gam_for_triplets(
-            mapped_long,
-            consensus_triplets,
-            spline_basis=int(gam_cfg.get("spline_basis", 10)),
-            work_dir=output_dir,
-        )
-        gam_results.to_csv(output_dir / "gam_results.csv", index=False)
-    else:
-        print("[WARN] GAM analysis skipped (either disabled or no consensus triplets).")
-        gam_results = None
-
-    # ------------------------------------------------------------------
-    # 5. Overlay generation
-    # ------------------------------------------------------------------
-    overlay_cfg = cfg.get("overlay", {})
-    if bool(overlay_cfg.get("enable", True)) and gam_results is not None:
-        print("[INFO] Generating overlays for converged / mediated triplets...")
-        max_triplets = int(overlay_cfg.get("max_triplets_per_mode", 30))
-        generate_overlays(
-            anno_df=anno,
-            mapped_long=mapped_long,
-            gam_results=gam_results,
-            out_dir=output_dir,
-            max_triplets_per_mode=max_triplets,
-        )
-    else:
-        print("[WARN] Overlay generation skipped (either disabled or no GAM results).")
-
-    print("[DONE] SpeF-Phixer pipeline finished successfully.")
+def run_spef_phixer(config_path: str) -> Dict[str, Any]:
+	"""
+	Run the complete SpeF-Phixer pipeline.
+	
+	Parameters
+	----------
+	config_path : str
+		Path to YAML configuration file
+	
+	Returns
+	-------
+	result : dict
+		Pipeline results from scrna_mapping_bootstrap
+	"""
+	
+	# Import scrna module
+	try:
+		from . import scrna
+	except ImportError:
+		import scrna
+	
+	# Load configuration
+	with open(config_path, "r", encoding="utf-8") as f:
+		config = safe_load(f)
+	
+	# Extract parameters
+	data_cfg = config.get("DATA", {})
+	bootstrap_cfg = config.get("BOOTSTRAP", {})
+	overlay_cfg = config.get("OVERLAY", {})
+	output_cfg = config.get("OUTPUT", {})
+	
+	# Data parameters
+	df_path = data_cfg["df_all_classes"]
+	MODEL_DIR = data_cfg["MODEL_DIR"]
+	MARKING_LIST = data_cfg.get("MARKING_LIST", None)
+	image_path = data_cfg.get("image_path", None)
+	width = data_cfg.get("width", 802)
+	height = data_cfg.get("height", 802)
+	w = data_cfg.get("patch_width", width)
+	v = data_cfg.get("v", w)
+	um_per_pixel = data_cfg.get("um_per_pixel", 0.5)
+	Lev = data_cfg.get("Lev", {})
+	
+	# Bootstrap parameters (original defaults)
+	B = bootstrap_cfg.get("B", 300)
+	tau_consensus = bootstrap_cfg.get("tau_consensus", 0.60)
+	seed_master = bootstrap_cfg.get("seed_master", 20251031)
+	neighbor_topk = bootstrap_cfg.get("neighbor_topk", 80)
+	edge_percentile = bootstrap_cfg.get("edge_percentile", 80)
+	path_score_threshold = bootstrap_cfg.get("path_score_threshold", 0.20)
+	topK_save = bootstrap_cfg.get("topK_save", 8000)
+	bootstrap_frac = bootstrap_cfg.get("bootstrap_frac", 0.8)
+	spatial_knn = bootstrap_cfg.get("spatial_knn", 16)
+	w_asym = bootstrap_cfg.get("w_asym", 0.7)
+	
+	# Overlay parameters
+	max_overlays_total = overlay_cfg.get("max_overlays_total", 500)
+	max_overlays_per_anchor = overlay_cfg.get("max_overlays_per_anchor", 30)
+	
+	# Output
+	WORK_DIR = output_cfg.get("WORK_DIR", "../output/example_patch")
+	scrna.WORK_DIR = str(WORK_DIR)
+	Path(WORK_DIR).mkdir(parents=True, exist_ok=True)
+	
+	# Load image
+	img = None
+	if image_path:
+		try:
+			img_path = Path(image_path)
+			if not img_path.is_absolute():
+				img_path = Path(config_path).parent / img_path
+			
+			if img_path.exists():
+				img = Image.open(img_path)
+				print(f"[PIPELINE] Loaded image: {img_path} (size: {img.size})")
+			else:
+				print(f"[PIPELINE][WARNING] Image not found: {img_path}")
+		except Exception as e:
+			print(f"[PIPELINE][ERROR] Failed to load image: {e}")
+	
+	# Load annotation
+	print("\n=== Loading annotation ===")
+	df_all_classes = pd.read_csv(df_path, sep="\t", header=None, encoding="utf-8")
+	
+	ncols = df_all_classes.shape[1]
+	print(f"[PIPELINE] Shape: {df_all_classes.shape}")
+	
+	# Rename columns
+	rename_map = {}
+	if ncols >= 1: rename_map[0] = "x"
+	if ncols >= 2: rename_map[1] = "y"
+	if ncols >= 3: rename_map[2] = "pred"
+	if ncols >= 4: rename_map[3] = "prob"
+	for i in range(4, ncols):
+		rename_map[i] = f"col_{i}"
+	
+	if rename_map:
+		df_all_classes = df_all_classes.rename(columns=rename_map)
+		print(f"[PIPELINE] Columns: {list(rename_map.values())}")
+	
+	# Run pipeline
+	print("\n=== Running pipeline ===")
+	print(f"[PIPELINE] B={B}, tau_consensus={tau_consensus}, neighbor_topk={neighbor_topk}")
+	
+	try:
+		result = scrna.scrna_mapping_bootstrap(
+			img=img,
+			df_all_classes=df_all_classes,
+			width=width,
+			height=height,
+			Lev=Lev,
+			MODEL_DIR=MODEL_DIR,
+			MARKING_LIST=MARKING_LIST,
+			um_per_pixel=um_per_pixel,
+			w=w,
+			v=v,
+			B=B,
+			seed_master=seed_master,
+			tau_consensus=tau_consensus,
+			neighbor_topk=neighbor_topk,
+			edge_percentile=edge_percentile,
+			path_score_threshold=path_score_threshold,
+			topK_save=topK_save,
+			max_overlays_total=max_overlays_total,
+			max_overlays_per_anchor=max_overlays_per_anchor,
+			bootstrap_frac=bootstrap_frac,
+			spatial_knn=spatial_knn,
+			w_asym=w_asym,
+			n_jobs=None,
+		)
+	except Exception as e:
+		print(f"\n[PIPELINE][ERROR] {e}")
+		import traceback
+		traceback.print_exc()
+		raise
+	
+	print("\n=== Completed ===")
+	return result

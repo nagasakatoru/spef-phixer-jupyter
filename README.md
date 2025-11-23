@@ -1,101 +1,154 @@
-# SpeF-Phixer: Downstream Pipeline for Spatial Causal Gene Triplet Analysis
+# SpeF-Phixer
 
-Spatially-extended Phixer (SpeF-Phixer) is a downstream causal inference pipeline  
-for integrating **precomputed AI-derived cellular maps** with **scRNA-seq expression
-banks**. Given an existing table of detected cells (coordinates, AI classification,
-and marker status), SpeF-Phixer performs:
-
-1. Mapping of scRNA-seq expression profiles to detected cells  
-2. Bootstrap φ-mixing inference  
-3. Consensus causal triplet extraction  
-4. GAM-based mediation / convergence assessment  
-5. Real vs Null PDR (Path Density Ratio) computation  
-6. Overlay visualization for mediated / converged triplets  
-
-> **Note:**  
-> This repository *does not perform AI cell detection or classification*.  
-> All AI-derived cellular maps (e.g., `annotation.csv`) must be prepared beforehand.
-
----
-
-## Features
-
-- φ-mixing–based directed dependency estimation  
-- Bootstrap stability assessment for edge and triplet consensus  
-- GAM (Generalized Additive Models) for mediated / converged motif detection  
-- Real vs Null PDR calculation  
-- Minimal, clean, and reproducible pipeline suitable for academic publications  
-
----
+Spatial transcriptomics analysis pipeline for φ-mixing-based causal gene triplet discovery.
 
 ## Installation
 
-```bash
-pip install -r requirements.txt
-```
-
-Requires **Python 3.10+**.
-
----
-
-## Configuration
-
-All settings are controlled via:
-
-```
-config/config_example.yaml
-```
-
-You can specify:
-
-- paths to annotation CSV and scRNA-seq bank  
-- bootstrap parameters  
-- GAM settings  
-- overlay generation options  
-
----
-
-## Running the Pipeline
-
-After editing the config file, run:
+### 1. Setup
 
 ```bash
-python -m spef_phixer.pipeline --config config/config_example.yaml
+# Create directory structure
+mkdir spef_phixer
+cd spef_phixer
 ```
 
-Optionally, an example notebook is provided:
+### 2. Required Files
+
+Place the following files in `spef_phixer/`:
 
 ```
-notebooks/spef_phixer_demo.ipynb
+spef_phixer/
+├── __init__.py
+├── scrna.py          # Original scrna.py (see below for required modification)
+├── overlay.py        # Overlay generation functions
+└── pipeline.py       # Main pipeline (provided)
 ```
 
----
+### 3. Modify scrna.py
 
-## Repository Structure
+**IMPORTANT**: Add the following lines at the **top** of `scrna.py` (after any shebang/encoding lines):
 
-```
-spef-phixer-jupyter/
-    config/
-    spef_phixer/
-    notebooks/
-    data/
-    output/
+```python
+from __future__ import annotations
+from typing import Any, Dict, List, Tuple, Optional
 ```
 
----
+Example:
+```python
+##############################################################################
+# sc-RNAseq mapping
+##############################################################################
+
+from __future__ import annotations
+from typing import Any, Dict, List, Tuple, Optional
+
+import os, itertools, math, warnings
+...
+```
+
+## Usage
+
+### 1. Create Configuration
+
+Create `config.yaml`:
+
+```yaml
+DATA:
+  df_all_classes: "../data/example_patch/annotation.csv"
+  MODEL_DIR: "../data/example_patch"
+  MARKING_LIST: null
+  image_path: "../data/example_patch/patch_001.jpg"
+  width: 802
+  height: 802
+  patch_width: 802
+  um_per_pixel: 0.5
+  Lev: {}
+
+BOOTSTRAP:
+  B: 300
+  tau_consensus: 0.60
+  seed_master: 20251031
+  neighbor_topk: 80
+  edge_percentile: 80
+  path_score_threshold: 0.20
+  topK_save: 8000
+  bootstrap_frac: 0.8
+  spatial_knn: 16
+  w_asym: 0.7
+
+OVERLAY:
+  max_overlays_total: 500
+  max_overlays_per_anchor: 30
+
+OUTPUT:
+  WORK_DIR: "../output/example_patch"
+```
+
+### 2. Run Pipeline
+
+```python
+from spef_phixer.pipeline import run_spef_phixer
+
+result = run_spef_phixer("config.yaml")
+```
+
+## Output Files
+
+The pipeline generates the following files in `WORK_DIR`:
+
+```
+output/example_patch/
+├── phi_reports/
+│   ├── consensus_triplets.csv
+│   ├── representative_triplets.csv
+│   ├── consensus_edges.csv
+│   └── ...
+└── overlays/
+    ├── mediated/
+    │   └── *.png
+    └── converged/
+        └── *.png
+```
+
+### Output Description
+
+- **consensus_triplets.csv**: Triplets appearing in >= tau_consensus * B bootstraps
+- **representative_triplets.csv**: Top-ranked triplets
+- **consensus_edges.csv**: Consensus gene-gene edges
+- **overlays/**: Visualization of triplet patterns
+
+## Parameters
+
+### Bootstrap Parameters
+
+- `B`: Number of bootstrap iterations (default: 300)
+- `tau_consensus`: Consensus threshold, range [0, 1] (default: 0.60)
+  - Higher values = more stringent (fewer triplets)
+  - Lower values = more permissive (more triplets)
+- `neighbor_topk`: Number of neighbors per anchor gene (default: 80)
+- `topK_save`: Top K triplets to save per bootstrap (default: 8000)
+
+### Overlay Parameters
+
+- `max_overlays_total`: Maximum total overlays to generate (default: 500)
+- `max_overlays_per_anchor`: Maximum overlays per anchor gene (default: 30)
+
+## Troubleshooting
+
+### ImportError: No module named 'scrna'
+
+- Ensure `scrna.py` is in the `spef_phixer/` directory
+- Check that `__init__.py` exists
+
+### NameError: name 'Any' is not defined
+
+- Add type hints to the top of `scrna.py` (see Installation step 3)
+
+### AttributeError: 'int' object has no attribute 'startswith'
+
+- Check that all annotation columns have string names
+- The pipeline automatically renames integer columns to `col_N`
 
 ## License
 
-This project is released under the  
-**Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0)**.
-
-You may use, modify, and share the code for **research and academic purposes**.  
-**Commercial use is prohibited**.
-
-See the full license in `LICENSE`.
-
----
-
-## Citation
-
-A citation will be added once the associated manuscript is published.
+[Your License Here]

@@ -1,0 +1,46 @@
+from setuptools import setup, find_packages
+from pathlib import Path
+
+# Read README for long description
+readme_file = Path(__file__).parent / "README.md"
+long_description = readme_file.read_text(encoding="utf-8") if readme_file.exists() else ""
+
+setup(
+    name="spef-phixer",
+    version="1.0.0",
+    author="Toru Nagasaka",  
+    author_email="toru-ngy@umin.ac.jp",
+    description="Spatially-extended Flow Phixer (SpeF-Phixer) pipeline for causal gene inference",
+    long_description=long_description,
+    long_description_content_type="text/markdown",
+    url="https://github.com/nagasakatoru/spef-phixer-jupyter",
+    packages=find_packages(),
+    classifiers=[
+        "Development Status :: 4 - Beta",
+        "Intended Audience :: Science/Research",
+        "Topic :: Scientific/Engineering :: Bio-Informatics",
+        "License :: Other/Proprietary License",  # CC BY-NC 4.0
+        "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+    ],
+    install_requires=[
+        "numpy>=1.23,<2.0",
+        "pandas>=1.5",
+        "scipy>=1.10",
+        "scikit-learn>=1.3",
+        "pygam==0.8.0",
+        "statsmodels>=0.14.0",
+        "matplotlib>=3.7",
+        "seaborn>=0.13",
+        "networkx>=3.1",
+        "pyyaml>=6.0",
+        "tqdm>=4.65",
+        "opencv-python-headless>=4.7.0",
+        "Pillow>=9.5",
+        "pyarrow>=14.0",
+        "ipykernel>=6.25",
+    ],
+    python_requires=">=3.10",
+)

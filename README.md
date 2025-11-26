@@ -1,54 +1,46 @@
-# SpeF-Phixer
+# SpeF-Phixer v1.0.0
 
 Spatial transcriptomics analysis pipeline for φ-mixing-based causal gene triplet discovery.
+
+## Features
+
+- Bootstrap-based consensus triplet discovery
+- φ-mixing causal analysis
+- Spatial overlay visualization
+- Cross-platform support (Windows, Linux, macOS)
+
+## Requirements
+
+- Python 3.8 (recommended; development and testing are performed on Python 3.8)
 
 ## Installation
 
 ### 1. Setup
 
 ```bash
-# Create directory structure
-mkdir spef_phixer
-cd spef_phixer
+pip install spef-phixer
+```
+
+Or install from source:
+
+```bash
+git clone https://github.com/nagasakatoru/spef-phixer-jupyter
+cd spef-phixer
+pip install -e .
 ```
 
 ### 2. Required Files
 
-Place the following files in `spef_phixer/`:
+The package includes all necessary files:
 
 ```
 spef_phixer/
 ├── __init__.py
-├── scrna.py          # Original scrna.py (see below for required modification)
-├── overlay.py        # Overlay generation functions
-└── pipeline.py       # Main pipeline (provided)
+├── scrna.py          # Core analysis engine (included in package)
+└── pipeline.py       # Main pipeline
 ```
 
-### 3. Modify scrna.py
-
-**IMPORTANT**: Add the following lines at the **top** of `scrna.py` (after any shebang/encoding lines):
-
-```python
-from __future__ import annotations
-from typing import Any, Dict, List, Tuple, Optional
-```
-
-Example:
-```python
-##############################################################################
-# sc-RNAseq mapping
-##############################################################################
-
-from __future__ import annotations
-from typing import Any, Dict, List, Tuple, Optional
-
-import os, itertools, math, warnings
-...
-```
-
-## Usage
-
-### 1. Create Configuration
+### 3. Quick Start
 
 Create `config.yaml`:
 
@@ -65,7 +57,7 @@ DATA:
   Lev: {}
 
 BOOTSTRAP:
-  B: 300
+  B: 10         # original 300
   tau_consensus: 0.60
   seed_master: 20251031
   neighbor_topk: 80
@@ -84,13 +76,15 @@ OUTPUT:
   WORK_DIR: "../output/example_patch"
 ```
 
-### 2. Run Pipeline
+### 4. Run Pipeline
 
 ```python
 from spef_phixer.pipeline import run_spef_phixer
 
 result = run_spef_phixer("config.yaml")
 ```
+
+## Usage
 
 ## Output Files
 
@@ -135,6 +129,22 @@ output/example_patch/
 
 ## Troubleshooting
 
+### ValueError: cannot find context for 'fork'
+
+**Windows only**: This occurs because Windows doesn't support `fork` multiprocessing.
+
+**Solution**: Modify line ~3835 in `scrna.py`:
+```python
+# Change from:
+ctx = get_context("fork")
+
+# To:
+import sys
+ctx = get_context("spawn" if sys.platform == "win32" else "fork")
+```
+
+Or run: `python patch_windows.py spef_phixer/scrna.py`
+
 ### ImportError: No module named 'scrna'
 
 - Ensure `scrna.py` is in the `spef_phixer/` directory
@@ -151,4 +161,26 @@ output/example_patch/
 
 ## License
 
-[Your License Here]
+This work is licensed under the **Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0)**.
+
+**Key terms:**
+- ✅ **Attribution**: You must give appropriate credit
+- ✅ **Academic/Research use**: Freely permitted
+- ❌ **Commercial use**: Not permitted without permission
+
+For the full license text, see [LICENSE](LICENSE) or visit:
+https://creativecommons.org/licenses/by-nc/4.0/
+
+## Citation
+
+If you use SpeF-Phixer in your research, please cite:
+
+```bibtex
+@software{spef_phixer,
+  title={SpeF-Phixer: Spatial transcriptomics causal gene triplet analysis},
+  author={Toru Nagasaka},
+  year={2025},
+  version={1.0.0},
+  url={https://github.com/nagasakatoru/spef-phixer-jupyter}
+}
+```

@@ -11,19 +11,19 @@ DATA:
 
 BOOTSTRAP:
   B: 10  # <- 300
-  tau_consensus: 0.60
+  tau_consensus: 0.30 # <- 0.60
   seed_master: 20251031
-  neighbor_topk: 30 # <- 80
+  neighbor_topk: 80
   edge_percentile: 80
   path_score_threshold: 0.20
-  topK_save: 500 # <- 8000
-  bootstrap_frac: 0.5 # <- 0.8
-  spatial_knn: 8 # <- 16
+  topK_save: 8000
+  bootstrap_frac: 0.8
+  spatial_knn: 16
   w_asym: 0.7
 
 OVERLAY:
-  max_overlays_total: 50 # <- 500
-  max_overlays_per_anchor: 10 # <- 30
+  max_overlays_total: 500
+  max_overlays_per_anchor: 30
 
 OUTPUT:
   WORK_DIR: "../output/example_patch"

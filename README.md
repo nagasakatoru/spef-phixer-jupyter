@@ -17,11 +17,7 @@ Spatial transcriptomics analysis pipeline for φ-mixing-based causal gene triple
 
 ### 1. Setup
 
-```bash
-pip install spef-phixer
-```
-
-Or install from source:
+install from source:
 
 ```bash
 git clone https://github.com/nagasakatoru/spef-phixer-jupyter

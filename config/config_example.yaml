@@ -5,8 +5,8 @@ DATA:
   image_path: "../data/example_patch/patch_001.jpg"
   width: 802
   height: 802
-  patch_width: 802
-  um_per_pixel: 0.5
+  patch_width: 100
+  um_per_pixel: 0.183
   Lev: {}
 
 BOOTSTRAP:

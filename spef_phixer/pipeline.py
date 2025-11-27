@@ -85,9 +85,9 @@ def run_spef_phixer(config_path: str) -> Dict[str, Any]:
     max_overlays_per_anchor = overlay_cfg.get("max_overlays_per_anchor", 30)
     
     # Output
-    WORK_DIR = output_cfg.get("WORK_DIR", "./output/example_patch")
-    scrna.WORK_DIR = str(WORK_DIR)
-    Path(WORK_DIR).mkdir(parents=True, exist_ok=True)
+    work_dir = output_cfg.get("WORK_DIR", "./output/example_patch")
+    #scrna.WORK_DIR = str(WORK_DIR)
+    Path(work_dir).mkdir(parents=True, exist_ok=True)
     
     # Load image
     img = None
@@ -141,6 +141,7 @@ def run_spef_phixer(config_path: str) -> Dict[str, Any]:
             um_per_pixel=um_per_pixel,
             w=w,
             v=v,
+            work_dir=work_dir,
             B=B,
             seed_master=seed_master,
             tau_consensus=tau_consensus,

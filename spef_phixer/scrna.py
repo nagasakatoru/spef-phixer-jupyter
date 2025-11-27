@@ -2131,9 +2131,9 @@ def _select_topk_neighbors_by_corr_sparse(fields, anchors, candidates, topk=20,
         expressed_A = fA > 0
         n_expressed_A = expressed_A.sum()
         
-        # anchorgeneのexpressioncell数チェック
+        # Check the number of expressing cells for the anchor gene
         if n_expressed_A < min_expressed_cells:
-            print(f"[WARN] {A} はToo few expressing cells ({n_expressed_A} < {min_expressed_cells})")
+            print(f"[WARN] {A} has too few expressing cells ({n_expressed_A} < {min_expressed_cells})")
             neighbors_for_A[A] = []
             continue
         
@@ -2146,21 +2146,21 @@ def _select_topk_neighbors_by_corr_sparse(fields, anchors, candidates, topk=20,
             expressed_g = v > 0
             n_expressed_g = expressed_g.sum()
             
-            # 候補geneのexpressioncell数チェック
+            # Check the number of expressing cells for the candidate gene
             if n_expressed_g < min_expressed_cells:
                 filtered_low_expr += 1
                 continue
             
-            # 共expressionしているcell数をカウント
+            # Count the number of co-expressing cells
             coexpressed = expressed_A & expressed_g
             n_coexpressed = coexpressed.sum()
             
-            # Calculate 共Too few expressing cells場合はスキップ
+            # Skip if the number of co-expressing cells is insufficient
             if n_coexpressed < min_coexpressed_cells:
                 filtered_low_coexpr += 1
                 continue
             
-            # expressionしているcellのみで相関
+            # Compute correlation using only cells that express either gene
             nonzero_mask = expressed_A | expressed_g
             if nonzero_mask.sum() < 3:
                 c = 0.0
@@ -2168,33 +2168,33 @@ def _select_topk_neighbors_by_corr_sparse(fields, anchors, candidates, topk=20,
                 fA_nonzero = fA[nonzero_mask]
                 v_nonzero = v[nonzero_mask]
                 
-                # 分散チェック
+                # Check variance
                 if np.allclose(fA_nonzero, fA_nonzero[0]) or np.allclose(v_nonzero, v_nonzero[0]):
                     c = 0.0
                 else:
                     C = np.corrcoef(fA_nonzero, v_nonzero)
                     c = float(abs(C[0,1]))
             
-            # スコア = 相関 × 共expression率（共expressionが多いほど信頼できる）
+            # Score = correlation × co-expression ratio (higher co-expression → more reliable)
             coexpr_ratio = n_coexpressed / min(n_expressed_A, n_expressed_g)
             score = c * coexpr_ratio
             
             nbs.append((score, g))
         
-        # スコア順にソート
+        # Sort by score
         if nbs:
             nbs.sort(key=lambda t: t[0], reverse=True)
             neighbors_for_A[A] = [g for _, g in nbs[:topk]]
         else:
             neighbors_for_A[A] = []
     
-    # 統計Infoを出力
+    # Output statistics
     if missing:
         print(f"[WARN] anchors missing in fields: {missing}")
     if filtered_low_expr > 0:
-        print(f"[INFO] Excluded due to insufficient expressing cells: {filtered_low_expr} geneペア")
+        print(f"[INFO] Excluded due to insufficient expressing cells: {filtered_low_expr} gene pairs")
     if filtered_low_coexpr > 0:
-        print(f"[INFO] 共Excluded due to insufficient expressing cells: {filtered_low_coexpr} geneペア")
+        print(f"[INFO] Excluded due to insufficient co-expressing cells: {filtered_low_coexpr} gene pairs")
     
     return neighbors_for_A
 
@@ -2205,35 +2205,40 @@ def detect_repressive_relationships(fields, anchors, candidates,
                                      min_expressed_cells=50,
                                      min_target_baseline=0.3):
     """
-    geneexpressionの抑制関係を検出する
+    Detect repressive relationships between gene expression profiles.
     
-    単純な負の相関ではなく、以下の条件を満たすペアを探す：
-    1. ターゲットgene（B）が普段からexpressionしているcell集団がある
-    2. その集団内で、抑制因子（A）がexpressionするとBが下がる
+    Rather than simple negative correlation, this function searches for pairs
+    that satisfy the following conditions:
+    1. The target gene (B) has a baseline population of cells in which it is
+       normally expressed.
+    2. Within that population, when the putative repressor (A) is expressed,
+       the expression of B decreases.
     
-    戦略：
-    - Bが通常expressionしているcellを特定（Bexpressioncell）
-    - そのcell群内で、AとBの相関を見る
-    - 負の相関があれば、それが抑制の証拠
+    Strategy:
+    - Identify cells in which B is normally expressed (B-expressing cells).
+    - Within that subset of cells, compute the correlation between A and B.
+    - If a negative correlation is observed, it is treated as evidence of repression.
     
-    Parameters:
-    -----------
+    Parameters
+    ----------
     fields : dict
-        gene名 -> np.ndarray（expression値配列）
+        Mapping from gene name to np.ndarray of expression values.
     anchors : list
-        抑制因子候補のリスト
+        List of candidate repressor genes.
     candidates : list
-        ターゲットgene候補のリスト
+        List of candidate target genes.
     topk : int
-        各anchorに対して返すgene数
+        Number of genes to return for each anchor.
     min_expressed_cells : int
-        geneがexpressionしている最小cell数
+        Minimum number of cells in which a gene must be expressed.
     min_target_baseline : float
-        ターゲットgeneの基底expression率（この割合以上のcellでexpressionが必要）
+        Minimum baseline expression rate for the target gene (fraction of cells
+        that must express the gene).
     
-    Returns:
-    --------
-    dict : {抑制因子: [(ターゲットgene, スコア, 詳細Info), ...]}
+    Returns
+    -------
+    dict
+        Dictionary of the form {repressor_gene: [(target_gene, score, detail_info), ...]}.
     """
     repression_results = {}
     
@@ -2261,13 +2266,13 @@ def detect_repressive_relationships(fields, anchors, candidates,
             expressed_B = fB > 0
             n_expressed_B = expressed_B.sum()
             
-            # ターゲットgeneBが十分な基底expressionを持つかチェック
+            # Check whether target gene B has sufficient baseline expression
             baseline_rate = n_expressed_B / n_cells
             if baseline_rate < min_target_baseline:
                 continue
             
-            # 方法1: Bexpressioncellの中で、AとBの関係を見る
-            # これにより、「Bが普段expressionしているcellで、Aによる抑制があるか」を見る
+            # Method 1: evaluate A–B relationship within B-expressing cells
+            # This tests whether A represses B specifically in cells where B is normally expressed
             B_expressing_cells = expressed_B
             if B_expressing_cells.sum() < 30:
                 continue
@@ -2275,37 +2280,37 @@ def detect_repressive_relationships(fields, anchors, candidates,
             fA_in_B_cells = fA[B_expressing_cells]
             fB_in_B_cells = fB[B_expressing_cells]
             
-            # Calculate この集団内でAがexpressionしているcellとしていないcellがある程度いるか
+            # Check that within this subset there are enough cells with A on vs A off
             A_in_B_expressed = fA_in_B_cells > 0
             n_A_on = A_in_B_expressed.sum()
             n_A_off = (~A_in_B_expressed).sum()
             
             if n_A_on < 10 or n_A_off < 10:
-                # Aのexpressionパターンに変動がない
+                # Insufficient variation in A expression pattern
                 continue
             
-            # Bexpressioncell内で、AとBの相関
+            # Correlation between A and B within the B-expressing subpopulation
             if len(fA_in_B_cells) > 3 and not np.allclose(fA_in_B_cells, fA_in_B_cells[0]):
                 corr_within_B = np.corrcoef(fA_in_B_cells, fB_in_B_cells)[0,1]
             else:
                 corr_within_B = 0.0
             
-            # 方法2: Aexpression時とA非expression時でBのexpression量を比較
+            # Method 2: compare B expression when A is on vs off
             B_when_A_on = fB_in_B_cells[A_in_B_expressed]
             B_when_A_off = fB_in_B_cells[~A_in_B_expressed]
             
             mean_B_when_A_on = B_when_A_on.mean()
             mean_B_when_A_off = B_when_A_off.mean()
             
-            # 抑制スコア: Aexpression時にBが下がっているか
+            # Suppression score: whether B decreases when A is expressed
             if mean_B_when_A_off > 0:
                 fold_change = mean_B_when_A_on / mean_B_when_A_off
-                suppression_score = 1 - fold_change  # 正の値なら抑制
+                suppression_score = 1 - fold_change  # Positive value indicates suppression
             else:
                 suppression_score = 0
             
-            # 抑制の証拠が複数ある場合のみ報告
-            # 1. 負の相関 AND 2. Aexpression時にBが下がる
+            # Report only when multiple pieces of evidence for suppression exist
+            # 1. Negative correlation AND 2. B decreases when A is expressed
             if corr_within_B < -0.2 and suppression_score > 0.2:
                 info = {
                     'corr_within_B_cells': corr_within_B,
@@ -2317,12 +2322,12 @@ def detect_repressive_relationships(fields, anchors, candidates,
                     'baseline_B_rate': baseline_rate
                 }
                 
-                # 総合スコア（負の相関とexpression量減少の両方を考慮）
+                # Combined score (consider both negative correlation and reduction in expression level)
                 combined_score = abs(corr_within_B) * suppression_score
                 
                 candidates_results.append((combined_score, B, info))
         
-        # スコア順にソート
+        # Sort by score
         if candidates_results:
             candidates_results.sort(key=lambda t: t[0], reverse=True)
             repression_results[A] = candidates_results[:topk]
@@ -2336,47 +2341,47 @@ def detect_repressive_relationships(fields, anchors, candidates,
 def merge_activation_and_repression(neighbors_for_A_pro, neighbors_for_A_rep, 
                                      add_symbols=True):
     """
-    促進関係と抑制関係の辞書を統合
+    Merge dictionaries of activation and repression relationships
     
     Parameters:
     -----------
     neighbors_for_A_pro : dict
-        促進関係 {anchor: [genes...]}
+        Activation relationships {anchor: [genes...]}
     neighbors_for_A_rep : dict
-        抑制関係 {anchor: [genes...]} または {anchor: [(score, gene, info), ...]}
+        Repression relationships {anchor: [genes...]} or {anchor: [(score, gene, info), ...]}
     add_symbols : bool
-        True: gene名に(+)と(-)を付ける
-        False: 記号なしで単純に結合
+        True: append (+) and (-) to gene names
+        False: simply concatenate without symbols
     
     Returns:
     --------
-    dict: 統合された辞書 {anchor: [genes...]}
+    dict: merged dictionary {anchor: [genes...]}
     """
     neighbors_for_A = {}
     
-    # 全てのanchorを取得
+    # Get all anchors
     all_anchors = set(neighbors_for_A_pro.keys()) | set(neighbors_for_A_rep.keys())
     
     for anchor in all_anchors:
         genes = []
         
-        # Add 促進関係
+        # Add activation relationships
         if anchor in neighbors_for_A_pro:
             if add_symbols:
                 genes.extend([f"{g}(+)" for g in neighbors_for_A_pro[anchor]])
             else:
                 genes.extend(neighbors_for_A_pro[anchor])
         
-        # Add 抑制関係
+        # Add repression relationships
         if anchor in neighbors_for_A_rep:
             rep_genes = neighbors_for_A_rep[anchor]
             
-            # タプルのリストか文字列のリストかを判定
+            # Determine whether it is a list of tuples or a list of strings
             if rep_genes and isinstance(rep_genes[0], tuple):
-                # (score, gene, info) の形式
+                # Format: (score, gene, info)
                 gene_names = [g for _, g, _ in rep_genes]
             else:
-                # 単純なgene名のリスト
+                # Simple list of gene names
                 gene_names = rep_genes
             
             if add_symbols:
@@ -2400,47 +2405,47 @@ def augment_cells_by_local_duplication(
     min_cells_per_label=4, seed=1234
 ):
     """
-    検出された seed cellをneighborに同一ラベルで増殖（合成）し、
-    真の scRNA バンクからexpressionベクトルを割り当てて返す。
+    Duplicate (synthesize) detected seed cells with the same label into their neighborhood,
+    assign expression vectors from the true scRNA bank, and return them.
     
     Parameters
     ----------
     df_all_classes : pd.DataFrame
-        "x","y","pred","prob" と softmax 列 (prob_<label>) をinclude想定
+        Assumed to include "x", "y", "pred", "prob" and softmax columns (prob_<label>)
     width, height : int
-        画像の幅・高さ（px）
+        Image width and height (px)
     Lev : dict
-        {"labels": [...]} を含み、pred の整数→ラベル名convertに使用
+        Contains {"labels": [...]} and is used to convert integer pred → label name
     MODEL_DIR : str/Path
-        ai_label_profiles/cells_expression_with_classification.csv をincludeディレクトリ
+        Directory expected to contain ai_label_profiles/cells_expression_with_classification.csv
     all_markers : list[str] or None
-        使用するgene（HGNCシンボル）。None ならバンクの数値列全部
+        Genes to use (HGNC symbols). If None, use all numeric columns in the bank
     scale_ratio : float
-        総cell数の倍率。例 4.0 → seed の 3倍を合成して合計 4倍
+        Multiplicative factor for total cell count. e.g., 4.0 → synthesize 3× the seeds for a total of 4×
     jitter_px : float
-        seed 周辺にばら撒く際の半径（px）
+        Radius (px) for scattering around the seed
     include_original : bool
-        True: seed も含めて返す / False: 合成のみ
+        True: return including seeds / False: synthesized cells only
     power_scale : float
-        softmax確率のべき乗スケーリング係数。
-        1.0より大きいと pred への割り当てが増える（sharpening）
-        1.0で元の確率のまま、1.0未満で平坦化
+        Exponent scaling factor for softmax probabilities.
+        > 1.0 increases assignment to pred (sharpening),
+        1.0 keeps original probabilities, < 1.0 flattens them
     min_cells_per_label : int
-        各ラベルの最低cell数（qhullError回避のため）
+        Minimum number of cells per label (to avoid qhullError)
     seed : int
-        乱数シード
+        Random seed
     
     Returns
     -------
     df_aug : pd.DataFrame
-        "x","y","pred","assigned_label","assigned_label_prob","assigned_cell_id",
-        および gene_{SYMBOL} 列をinclude拡張テーブル
+        Extended table including "x","y","pred","assigned_label","assigned_label_prob","assigned_cell_id",
+        and gene_{SYMBOL} columns
     """
     import re
     from collections import Counter
     rng = np.random.default_rng(seed)
     
-    # --- pred を整数→ラベル名へ（あれば） ---
+    # --- Convert pred from integer → label name (if available) ---
     if "pred" in df_all_classes.columns and isinstance(Lev, dict) and "labels" in Lev:
         flag_list = Lev["labels"].tolist()
         def _to_name(x):
@@ -2456,7 +2461,7 @@ def augment_cells_by_local_duplication(
     else:
         df_all = df_all_classes.copy()
     
-    # --- 例外規定でexclude ---
+    # --- Exclude based on exception rules ---
     exclude_keys = ("non-cellular", "off-target", "mini_deviation")
     mask_keep = ~df_all["pred"].astype(str).str.lower().str.contains(
         "|".join([re.escape(k) for k in exclude_keys]), na=False
@@ -2467,37 +2472,37 @@ def augment_cells_by_local_duplication(
         print("[WARN] No seeds after exclusion; returning empty frame.")
         return seed_df.copy()
     
-    # --- ラベル正規化 ---
+    # --- Normalize label ---
     def _norm_label(s):
         return str(s).strip().lower().replace(" ", "_")
     
     seed_df["__label_norm__"] = seed_df["pred"].map(_norm_label)
     
-    # --- softmax確率列の特定 ---
+    # --- Identify softmax probability columns ---
     prob_cols = [c for c in seed_df.columns if c.startswith("prob_")]
-    print(f"[INFO] Found {len(prob_cols)} probability columns: {prob_cols[:5]}...")  # ★診断
+    print(f"[INFO] Found {len(prob_cols)} probability columns: {prob_cols[:5]}...")  # ★diagnostic
     
     if len(prob_cols) == 0:
         print("[WARN] No prob_<label> columns found; falling back to pred only.")
         use_softmax = False
     else:
         use_softmax = True
-        # prob_列からラベル名をextractして正規化
+        # Extract and normalize label names from prob_ columns
         label_from_prob = {c: _norm_label(c.replace("prob_", "", 1)) for c in prob_cols}
-        print(f"[INFO] Label mapping sample: {list(label_from_prob.items())[:3]}")  # ★診断
+        print(f"[INFO] Label mapping sample: {list(label_from_prob.items())[:3]}")  # ★diagnostic
     
-    # --- power_scaleの効果を確認 ---
-    print(f"[INFO] Using power_scale={power_scale}")  # ★診断
+    # --- Check effect of power_scale ---
+    print(f"[INFO] Using power_scale={power_scale}")  # ★diagnostic
     
-    # --- scRNA バンクのload ---
+    # --- Load scRNA bank ---
     profiles_dir = Path(MODEL_DIR) / "ai_label_profiles"
     bank_csv = profiles_dir / "cells_expression_with_classification.csv"
     bank = pd.read_csv(bank_csv, index_col=0)
     if "ai_classification" not in bank.columns:
-        raise RuntimeError("cells_expression_with_classification.csv に 'ai_classification' 列がありません。")
+        raise RuntimeError("cells_expression_with_classification.csv is missing the 'ai_classification' column.")
     bank["__label_norm__"] = bank["ai_classification"].map(_norm_label)
     
-    # expression列の特定
+    # Identify expression columns
     expr_cols_all = [
         c for c in bank.columns
         if c not in {"ai_classification", "__label_norm__"} and pd.api.types.is_numeric_dtype(bank[c])
@@ -2511,12 +2516,12 @@ def augment_cells_by_local_duplication(
             raise ValueError("all_markers must contain at least 3 genes present in scRNA bank.")
     expr_cols = [{c.upper(): c for c in expr_cols_all}[g.upper()] for g in use_markers]
     
-    # ラベル→行位置
+    # Label → row indices
     bank_pos_index = bank.groupby("__label_norm__", sort=False).indices
     bank_expr_array = bank[expr_cols].to_numpy(dtype=np.float32)
     bank_index_array = bank.index.to_numpy()
     
-    # --- 合成数の計画 ---
+    # --- Plan number of synthetic cells ---
     n_seed = len(seed_df)
     if scale_ratio <= 1.0:
         n_synth_total = 0
@@ -2549,27 +2554,27 @@ def augment_cells_by_local_duplication(
         y = float(min(max(y, 0.0), float(height) - 1.0))
         return x, y
     
-    # ★★★ 診断用カウンター ★★★
+    # ★★★ Diagnostic counters ★★★
     match_count = 0
     total_count = 0
     sample_diagnostics = []
     
     def _sample_label_from_softmax(row, debug_first=False):
         """
-        べき乗スケーリング + 閾値判定で確実性を高める
+        Apply power scaling + thresholding to increase assignment certainty
         """
         if not use_softmax:
             return row["__label_norm__"], 1.0
         
-        # excludeキーワード
+        # Exclusion keywords
         exclude_keywords = {"non-cellular", "off-target", "mini_deviation", "necrosis"}
         
-        # 確率を取得（excludeラベルをスキップ）
+        # Extract probabilities (skip excluded labels)
         probs = []
         labels = []
         for col in prob_cols:
             lbl = label_from_prob[col]
-            # excludeチェック
+            # exclusion check
             if any(kw in lbl for kw in exclude_keywords):
                 continue
             p = float(row[col])
@@ -2583,7 +2588,7 @@ def augment_cells_by_local_duplication(
         probs = np.array(probs)
         pred_lbl = row["__label_norm__"]
         
-        # ★Diagnostic information（最初の数件のみ）
+        # ★Diagnostic information (only for first few)
         if debug_first:
             if pred_lbl in labels:
                 pred_idx = labels.index(pred_lbl)
@@ -2591,12 +2596,12 @@ def augment_cells_by_local_duplication(
             else:
                 pred_prob_orig = 0.0
         
-        # べき乗スケーリング適用
+        # Apply power scaling
         probs_scaled = np.power(probs, power_scale)
         probs_scaled = probs_scaled / probs_scaled.sum()
         
-        # ★閾値判定：predラベルの確率が閾値以上なら確定使用
-        pred_threshold = 0.35  # デフォルト60%（調整可能）
+        # ★Threshold check: if pred-label probability is above threshold, use it
+        pred_threshold = 0.35  # Default ~60% (adjustable)
         
         if pred_lbl in labels:
             pred_idx = labels.index(pred_lbl)
@@ -2613,11 +2618,11 @@ def augment_cells_by_local_duplication(
                     "all_probs_scaled": dict(zip(labels, probs_scaled))
                 })
             
-            # 閾値以上ならpredを確定使用
+            # If above threshold, definitively use pred
             if pred_prob >= pred_threshold:
                 return pred_lbl, pred_prob
         else:
-            # predラベルが候補に無い場合（稀）
+            # If pred label is not among candidates (rare)
             if debug_first:
                 sample_diagnostics.append({
                     "pred_label": pred_lbl,
@@ -2627,24 +2632,24 @@ def augment_cells_by_local_duplication(
                     "note": "pred_label not in candidates"
                 })
         
-        # 閾値未満の場合はサンプリング
+        # If below threshold, sample
         idx = rng.choice(len(labels), p=probs_scaled)
         selected_label = labels[idx]
         selected_prob = float(probs_scaled[idx])
         
         return selected_label, selected_prob
     
-    # --- 第一段階：通常のgenerate ---
+    # --- First stage: normal generation ---
     for i, row in seed_df.iterrows():
-        # 最初の5件だけDiagnostic informationを収集
+        # Collect diagnostic information only for the first 5 entries
         debug_this = (i < 5)
         
-        # softmaxからラベルをサンプリング
+        # Sample label from softmax
         lbl_norm, prob = _sample_label_from_softmax(row, debug_first=debug_this)
         lbl_norm, pos = _one_bank_sample(lbl_norm)
         expr_vals = bank_expr_array[pos]
         
-        # ★診断：一致カウント
+        # ★Diagnostic: match count
         pred_lbl = row["__label_norm__"]
         if lbl_norm == pred_lbl:
             match_count += 1
@@ -2663,14 +2668,14 @@ def augment_cells_by_local_duplication(
         if include_original:
             out_rows.append(base)
         
-        # --- 合成 ---
+        # --- Synthesis ---
         for _ in range(per[i]):
             x_new, y_new = _sample_in_disc(base["x"], base["y"], jitter_px)
             lbl_norm2, prob2 = _sample_label_from_softmax(row)
             lbl_norm2, pos2 = _one_bank_sample(lbl_norm2)
             expr_vals2 = bank_expr_array[pos2]
             
-            # ★診断：一致カウント
+            # ★Diagnostic: match count
             if lbl_norm2 == pred_lbl:
                 match_count += 1
             total_count += 1
@@ -2687,7 +2692,7 @@ def augment_cells_by_local_duplication(
                 rec[f"gene_{g.upper()}"] = float(v)
             out_rows.append(rec)
     
-    # ★診断：サンプルInfoを出力
+    # ★Diagnostic: print sample info
     if sample_diagnostics:
         print("\n[DIAGNOSTIC] Sample probability transformations:")
         for i, diag in enumerate(sample_diagnostics[:3]):
@@ -2698,14 +2703,14 @@ def augment_cells_by_local_duplication(
             print(f"    Top 3 original probs: {sorted(diag['all_probs_orig'].items(), key=lambda x: -x[1])[:3]}")
             print(f"    Top 3 scaled probs: {sorted(diag['all_probs_scaled'].items(), key=lambda x: -x[1])[:3]}")
     
-    # ★診断：一致率を出力
+    # ★Diagnostic: print match rate
     match_rate = 100.0 * match_count / total_count if total_count > 0 else 0.0
     print(f"\n[DIAGNOSTIC] Assignment match rate (before min_cells adjustment): {match_count}/{total_count} ({match_rate:.2f}%)")
     
-    # --- DataFrame 化（第一段階） ---
+    # --- DataFrame construction (first stage) ---
     df_aug = pd.DataFrame(out_rows)
     
-    # --- 第二段階：各ラベルの最低cell数を保証 ---
+    # --- Second stage: ensure minimum number of cells per label ---
     if min_cells_per_label > 0:
         label_counts = Counter(df_aug["assigned_label"])
         labels_to_augment = {
@@ -3078,8 +3083,8 @@ def scrna_mapping_bootstrap(
         pipeline_stats.append(stat)
     
     # ===== Clean up directories=====
-    rep_dir = Path(WORK_DIR) / "phi_reports"
-    over_dir = Path(WORK_DIR) / "overlays"
+    rep_dir = Path(work_dir) / "phi_reports"
+    over_dir = Path(work_dir) / "overlays"
     
     def clear_directory(directory):
         """Remove all files and subdirectories in directory"""
@@ -3942,7 +3947,7 @@ def scrna_mapping_bootstrap(
     df_convergence = pd.DataFrame(convergence_rows)
     
     # ===== ファイルsave =====
-    rep_dir = Path(WORK_DIR) / "phi_reports"
+    rep_dir = Path(work_dir) / "phi_reports"
     rep_dir.mkdir(parents=True, exist_ok=True)
     
     # 1. 全edgeのサポートInfo

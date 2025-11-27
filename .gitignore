@@ -45,3 +45,6 @@ output/
 # Test files
 test_*.py
 *_test.py
+
+# network database
+!data/database/**

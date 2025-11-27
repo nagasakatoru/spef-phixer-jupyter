@@ -176,7 +176,7 @@ def run_spef_phixer(config_path: str) -> Dict[str, Any]:
         else:
             print("\n=== Running GAM on consensus triplets ===")
             # Ensure output directory exists
-            phi_dir = Path(WORK_DIR) / "phi_reports"
+            phi_dir = Path(work_dir) / "phi_reports"
             phi_dir.mkdir(parents=True, exist_ok=True)
             
             gam_out_csv = phi_dir / "consensus_triplets_gam.csv"

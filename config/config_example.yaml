@@ -26,4 +26,4 @@ OVERLAY:
   max_overlays_per_anchor: 30
 
 OUTPUT:
-  WORK_DIR: "../output/example_patch"
+  work_dir: "../output/example_patch"

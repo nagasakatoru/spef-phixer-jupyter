@@ -3085,6 +3085,7 @@ def scrna_mapping_bootstrap(
     # ===== Clean up directories=====
     rep_dir = Path(work_dir) / "phi_reports"
     over_dir = Path(work_dir) / "overlays"
+    over_null_dir = Path(work_dir) / "overlays_null"
     
     def clear_directory(directory):
         """Remove all files and subdirectories in directory"""
@@ -3099,9 +3100,11 @@ def scrna_mapping_bootstrap(
     
     clear_directory(rep_dir)
     clear_directory(over_dir)
+    clear_directory(over_null_dir)
     
     rep_dir.mkdir(parents=True, exist_ok=True)
     over_dir.mkdir(parents=True, exist_ok=True)
+    over_null_dir.mkdir(parents=True, exist_ok=True)
     
     print(f"[INFO] Cleaned up phi_reports and overlays directories")    
     

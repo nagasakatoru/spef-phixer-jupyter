@@ -42,9 +42,6 @@ output/
 *.bak
 *.tmp
 
-# Large original files (user should place these)
-scrna.py
-
 # Test files
 test_*.py
 *_test.py

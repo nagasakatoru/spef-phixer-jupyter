@@ -138,7 +138,7 @@ def _compute_inverse_square_field(xy, values, k=50, radius=None, eps=1e-6):
             d2 = np.sum((xy[idxs] - xy[i])**2, axis=1) + eps
             field[i] = np.sum(values[idxs] / d2)
     else:
-        # k+1 でselfinclude → exclude
+        # With k+1, self is included → exclude it
         d, idx = tree.query(xy, k=min(k+1, n), workers=-1)
         for i in range(n):
             neis = idx[i]
@@ -1464,7 +1464,7 @@ def render_bundle_overlay(img_path, df_data, triplet, out_png, params=None, use_
             expression_overlay += expr_map_Z[..., None] * np.array(PARAM["color_Z"][:3])
             expression_overlay = np.clip(expression_overlay, 0, 1)
             
-            # RGBA作成して描画
+            # Create RGBA and draw
             rgba = np.zeros((H, W, 4), dtype=np.float32)
             rgba[..., :3] = expression_overlay
             rgba[..., 3] = np.clip(np.mean(expression_overlay, axis=2) * expr_alpha, 0, 1)
@@ -2252,7 +2252,7 @@ def detect_repressive_relationships(fields, anchors, candidates,
         n_expressed_A = expressed_A.sum()
         
         if n_expressed_A < min_expressed_cells:
-            print(f"[WARN] {A} はToo few expressing cells ({n_expressed_A} < {min_expressed_cells})")
+            print(f"[WARN] {A} has too few expressing cells ({n_expressed_A} < {min_expressed_cells})")
             repression_results[A] = []
             continue
         
@@ -2758,16 +2758,16 @@ def augment_cells_by_local_duplication(
 
 
 # =========================
-#安定parallel版
+# Stable parallel version
 # =========================
-_bootstrap_worker_state: Dict[str, Any] = {}  # ← これを追加
+_bootstrap_worker_state: Dict[str, Any] = {}  # ← Add this
 
 def _init_worker_bootstrap(df_aug_shared, all_markers_shared, triplet_specs_shared,
                            fields_shared,  # ← inverse-square field
                            Q, bin_qmin, bin_qmax,
                            edge_strategy, edge_percentile, tau_edge,
                            topk_per_source, path_score_threshold, topK_save):
-    """ワーカープロセスの初期化（Stable version互換）"""
+    """Initialize worker process (compatible with Stable version)"""
     _bootstrap_worker_state['df_aug'] = df_aug_shared
     _bootstrap_worker_state['all_markers'] = all_markers_shared
     _bootstrap_worker_state['triplet_specs'] = triplet_specs_shared
@@ -2785,12 +2785,12 @@ def _init_worker_bootstrap(df_aug_shared, all_markers_shared, triplet_specs_shar
 
 def _worker_single_bootstrap(args):
     """
-    1回のbootstrapを実行（Stable versionロジック使用）
-    _worker_triplet_eval と同じevaluate方法
+    Run a single bootstrap (using Stable version logic)
+    Same evaluation method as _worker_triplet_eval
     """
     boot_id, seed, n_boot = args
     
-    # ワーカー状態から取得
+    # Retrieve from worker state
     df_aug = _bootstrap_worker_state['df_aug']
     fields = _bootstrap_worker_state['fields']
     triplet_specs = _bootstrap_worker_state['triplet_specs']
@@ -2806,21 +2806,21 @@ def _worker_single_bootstrap(args):
     
     rng = np.random.RandomState(int(seed))
     
-    # リサンプリング
+    # Resampling
     n_total = len(df_aug)
     idx = rng.choice(n_total, size=n_boot, replace=True)
     df_boot = df_aug.iloc[idx].reset_index(drop=True)
     
-    # ジッタ                # <- 不要
+    # Jitter                 # <- unnecessary
     #jit = 0.5
     #df_boot = df_boot.copy()
     #df_boot["x"] = df_boot["x"].astype(float) + rng.normal(0, jit, size=len(df_boot))
     #df_boot["y"] = df_boot["y"].astype(float) + rng.normal(0, jit, size=len(df_boot))
     
-    # ===== ブートsampleに対応する fields をextract =====
+    # ===== Extract fields corresponding to bootstrap sample =====
     fields_boot = {g: fields[g][idx] for g in fields}
     
-    # ===== Stable versionと同じヘルパー関数（_worker_triplet_eval から流用）=====
+    # ===== Helper functions same as Stable version (borrowed from _worker_triplet_eval) =====
     def _pair_corr_and_sign(x, y):
         x = np.asarray(x, dtype=float)
         y = np.asarray(y, dtype=float)
@@ -2876,7 +2876,7 @@ def _worker_single_bootstrap(args):
             fB = fields_boot[B]
             fC = fields_boot[C]
             
-            # Discretization（Stable versionと同じ）
+            # Discretization (same as Stable version)
             (Aq, Bq, Cq), _ = _equal_width_discretize_common(
                 [fA, fB, fC],
                 Q=Q,
@@ -2886,10 +2886,10 @@ def _worker_single_bootstrap(args):
                 rng=None
             )
             
-            # φ行列（Stable versionと同じ）
+            # φ matrix (same as Stable version)
             phi_mat = _phi_matrix_triplet(Aq, Bq, Cq)
             
-            # --- 元のラベリング (A, B, C) ベースのφ値 ---
+            # --- φ values based on original labeling (A, B, C) ---
             phi_BA = float(phi_mat.loc["gene_B", "gene_A"])
             phi_AB = float(phi_mat.loc["gene_A", "gene_B"])
             phi_CB = float(phi_mat.loc["gene_C", "gene_B"])
@@ -2897,27 +2897,27 @@ def _worker_single_bootstrap(args):
             asym_AB = phi_BA - phi_AB
             asym_BC = phi_CB - phi_BC
             
-            # 元のラベリングベースの相関
+            # Correlation based on original labeling
             corr_AB, sign_AB_orig = _pair_corr_and_sign(fA, fB)
             corr_BC, sign_BC_orig = _pair_corr_and_sign(fB, fC)
             corr_CA, sign_CA_orig = _pair_corr_and_sign(fC, fA)
             
-            # --- 最適順序を決定（Stable versionと同じ）---
+            # --- Determine the best ordering (same as Stable version) ---
             score, chain = _best_chain_score(phi_mat)
             
-            # chainをマッピングして実gene名にconvert
+            # Map chain to actual gene names
             gene_map = {'gene_A': A, 'gene_B': B, 'gene_C': C}
             best_chain_genes = tuple(gene_map[g] for g in chain)
             
-            # パススコア閾値チェック
+            # Path score threshold check
             if score < path_score_threshold:
                 continue
             
-            # --- 最適順序 (X, Y, Z) でのevaluate ---
-            x, y, z = chain  # プレースホルダ名
-            X, Y, Z = best_chain_genes  # 実gene名
+            # --- Evaluate using the best ordering (X, Y, Z) ---
+            x, y, z = chain  # placeholder names
+            X, Y, Z = best_chain_genes  # actual gene names
             
-            # 最適順序でのφ値
+            # φ values for best ordering
             phi_YX = float(phi_mat.loc[y, x])
             phi_XY = float(phi_mat.loc[x, y])
             phi_ZY = float(phi_mat.loc[z, y])
@@ -2926,7 +2926,7 @@ def _worker_single_bootstrap(args):
             asym_XY = phi_YX - phi_XY
             asym_YZ = phi_ZY - phi_YZ
             
-            # 最適順序での連続値ベースの相関
+            # Continuous correlation for best ordering
             fX = fields_boot[X]
             fY = fields_boot[Y]
             fZ = fields_boot[Z]
@@ -2935,7 +2935,7 @@ def _worker_single_bootstrap(args):
             corr_YZ, sign_YZ = _pair_corr_and_sign(fY, fZ)
             corr_ZX, sign_ZX = _pair_corr_and_sign(fZ, fX)
             
-            # 最適順序でのdiscrete valueベースの方向と符号
+            # Direction/sign based on discrete values for best ordering
             Xq = {A: Aq, B: Bq, C: Cq}[X]
             Yq = {A: Aq, B: Bq, C: Cq}[Y]
             Zq = {A: Aq, B: Bq, C: Cq}[Z]
@@ -2943,11 +2943,11 @@ def _worker_single_bootstrap(args):
             dir_XY, sign_XY_disc = _sign_dir_from_discrete(Xq, Yq)
             dir_YZ, sign_YZ_disc = _sign_dir_from_discrete(Yq, Zq)
             
-            # 符号付きφ
+            # Signed φ
             phi_YX_signed = phi_YX * sign_XY_disc
             phi_ZY_signed = phi_ZY * sign_YZ_disc
             
-            # edgeInfo（オプション：軽量化のため省略可）
+            # edgeInfo (optional: may be omitted for performance)
             # edges_raw = _edges_from_phi(phi_mat, strategy=edge_strategy, tau=tau_edge, 
             #                             perc=edge_percentile, topk_per_source=topk_per_source)
             # edges_pruned = _prune_phixer(edges_raw, phi_mat)
@@ -2972,7 +2972,7 @@ def _worker_single_bootstrap(args):
                 "sign_XY": sign_XY,
                 "sign_YZ": sign_YZ,
                 "sign_ZX": sign_ZX,
-                # 元のラベリング（参考）
+                # Original labeling (reference)
                 "phi_BA": phi_BA,
                 "phi_AB": phi_AB,
                 "phi_CB": phi_CB,
@@ -2985,7 +2985,7 @@ def _worker_single_bootstrap(args):
             })
         
         except Exception as e:
-            # Errorは静かにスキップ
+            # Silently skip on error
             continue
     
     if len(rows) == 0:
@@ -3025,7 +3025,7 @@ def scrna_mapping_bootstrap(
     work_dir,
     markers=None,
     use_anchor_panel=True,
-    field_k=30,            # 50 -> 30にFine-tuning
+    field_k=30,            # Fine-tuning from 50 -> 30
     field_radius=None,
     Q=12,
     bin_qmin=0.01,
@@ -3039,7 +3039,7 @@ def scrna_mapping_bootstrap(
     topK_save=8000,
     anchor_ratio=0.25,
     neighbor_topk=20,
-    w_asym=0.7,            # 0.5 -> 0.7に上げてEmphasize asymmetric components
+    w_asym=0.7,            # Raised from 0.5 -> 0.7 to emphasize asymmetric components
     min_cells=50,
     bootstrap_frac=0.8,
     spatial_knn=16,
@@ -3055,15 +3055,15 @@ def scrna_mapping_bootstrap(
     topk_per_source=None,  # ← Additional parameter
     tau_edge=0.02,         # ← Additional parameter
     path_score_threshold=0.20,  # ← Additional parameter
-    # ===== Added: overlay用Parameter =====
+    # ===== Added: parameters for overlay =====
     max_overlays_total=500,
     max_overlays_per_anchor=50,
     ):
     """
     Parallelized bootstrap: Execute B bootstrap iterations in parallel
     """
-    # ===== Save parameters with aliases (safety measure)=====
-    n_bootstrap = B  # ← 最初にsave
+    # ===== Save parameters with aliases (safety measure) =====
+    n_bootstrap = B  # ← Save first
 
     # ===== Initialize pipeline statistics =====
     pipeline_stats = []
@@ -3108,36 +3108,36 @@ def scrna_mapping_bootstrap(
     
     print(f"[INFO] Cleaned up phi_reports and overlays directories")    
     
-    # ===== スマートなn_jobs決定 =====
+    # ===== Smart n_jobs determination =====
     if n_jobs is None:
         total_cores = os.cpu_count()
         
         if total_cores is None:
-            n_jobs = 4  # フォールバック
+            n_jobs = 4  # Fallback
             print(f"[WARN] Could not detect CPU count, using n_jobs={n_jobs}")
         elif total_cores >= 32:
-            # 大規模マシン：75%使用（システムに余裕を残す）
+            # Large machine: use 75% (leave some room for the system)
             n_jobs = int(total_cores * 0.75)
         elif total_cores >= 16:
-            # 中規模マシン：80%使用
+            # Medium machine: use 80%
             n_jobs = int(total_cores * 0.80)
         elif total_cores >= 8:
-            # 小規模マシン：85%使用
+            # Small machine: use 85%
             n_jobs = int(total_cores * 0.85)
         else:
-            # 極小マシン：1個だけシステム用に残す
+            # Very small machine: leave 1 core for the system
             n_jobs = max(1, total_cores - 1)
         
         print(f"[INFO] Auto-detected {total_cores} CPU cores, using n_jobs={n_jobs} ({n_jobs/total_cores*100:.0f}%)")
     else:
-        # 明示的に指定された場合
+        # If explicitly specified
         total_cores = os.cpu_count()
         if total_cores:
             print(f"[INFO] Using specified n_jobs={n_jobs} (detected {total_cores} cores, {n_jobs/total_cores*100:.0f}%)")
         else:
             print(f"[INFO] Using specified n_jobs={n_jobs}")
     
-    # ===== 初期セットアップ（変更なし）=====
+    # ===== Initial setup (no changes) =====
     def _rng(seed): return np.random.RandomState(int(seed))
     
     rng = _rng(seed_master)
@@ -3164,7 +3164,7 @@ def scrna_mapping_bootstrap(
     
     print(f"[INFO] Initial markers from profiles: {len(all_markers)}")
     
-    # ===== pred convertとexclude処理 =====
+    # ===== pred conversion and exclusion processing =====
     if "pred" in df_all_classes.columns and "labels" in Lev:
         FLAG_LIST = Lev["labels"].tolist()
         for i, FLAG_NAME in enumerate(FLAG_LIST):
@@ -3228,7 +3228,7 @@ def scrna_mapping_bootstrap(
         n_pairs=len(all_markers)*(len(all_markers)-1)//2,
         notes=f"Excluded {len(missing)} missing markers" if missing else "")
     
-    # ===== Stable versionと同じ小sample調整 =====
+    # ===== Same small sample adjustment as stable version =====
     n = len(df_aug)
     target_per_bin = 15
     
@@ -3250,7 +3250,7 @@ def scrna_mapping_bootstrap(
         print(f"[ERROR] field computation failed: {e}")
         raise
     
-    # ===== Determine anchor genes（Stable versionと同じ）=====
+    # ===== Determine anchor genes (same as Stable version) =====
     if use_anchor_panel:
         anchors_raw = _load_anchor_genes_from_model_dir(MODEL_DIR)
         if anchors_raw is None:
@@ -3265,7 +3265,7 @@ def scrna_mapping_bootstrap(
         n_pairs=len(anchors)*(len(all_markers)-1) if len(anchors) > 0 else 0,
         notes=f"From {len(anchors_raw) if 'anchors_raw' in locals() and anchors_raw else 'all'} candidates")
     
-    # ===== Sparse-aware neighbor selection（Stable versionと同じ）=====
+    # ===== Sparse-aware neighbor selection (same as Stable version) =====
     try:
         neighbors_for_A_pro = _select_topk_neighbors_by_corr_sparse(
             fields, anchors, all_markers, 
@@ -3364,11 +3364,11 @@ def scrna_mapping_bootstrap(
     
     print(f"[DONE] All {n_bootstrap} bootstrap rounds completed")  # <- Modified
     
-    # ===== Calculate consensus edges（n_bootstrap を使用）=====
+    # ===== Calculate consensus edges (use n_bootstrap) =====
     threshold = ceil(tau_consensus * n_bootstrap)
     consensus_set = {e for e, c in edge_counts.items() if c >= threshold}
     
-    # ===== edgeの方向Infoとphi値を集約 =====
+    # ===== Aggregate edge direction info and phi values =====
     edge_directions = {}  # key = (Y, Z), val = {"promote": count, "inhibit": count, "neutral": count}
     edge_phi_values = {}  # key = (Y, Z), val = [phi1, phi2, ...]
     
@@ -3379,20 +3379,20 @@ def scrna_mapping_bootstrap(
             y, z = row["Y"], row["Z"]
             edge = (y, z)
             
-            # 方向のカウント
+            # Count directions
             direction = row.get("dir_YZ", "neutral")
             if edge not in edge_directions:
                 edge_directions[edge] = {"promote": 0, "inhibit": 0, "neutral": 0}
             edge_directions[edge][direction] += 1
             
-            # phi値の収集
-            phi_zy_signed = row.get("phi_ZY_signed", None)  # Y→Z方向のphi
+            # Collect phi values
+            phi_zy_signed = row.get("phi_ZY_signed", None)  # phi in the Y→Z direction
             if phi_zy_signed is not None and not np.isnan(phi_zy_signed):
                 if edge not in edge_phi_values:
                     edge_phi_values[edge] = []
                 edge_phi_values[edge].append(float(phi_zy_signed))
     
-    # ===== 代表回select（Jaccard類似度）=====
+    # ===== Select representative run (Jaccard similarity) =====
     best = None
     for boot_id, df_trip in triplet_cache.items():
         if df_trip.empty:
@@ -3422,9 +3422,9 @@ def scrna_mapping_bootstrap(
             print(f"[WARN] Failed to load {dbname}: {e}")
             _ref_pairs[dbname] = set()
     
-    # データベースload
+    # Load databases
     # WORK_DIR = project_root/output/example_patch
-    # → project_root = WORK_DIR の 2 つ上
+    # → project_root = two levels above WORK_DIR
     root_dir = Path(work_dir).resolve().parents[1]
     db_root  = root_dir / "data" / "database"
 
@@ -3435,7 +3435,7 @@ def scrna_mapping_bootstrap(
     
     def _in_reg(a, b):
         """
-        a→b がいずれかの参照DBに存在するかを判定（全DB統合）
+        Determine whether a→b exists in any of the reference databases (merged across all DBs)
         """
         key = (str(a).strip().upper(), str(b).strip().upper())
         for db, pairs in _ref_pairs.items():
@@ -3443,12 +3443,12 @@ def scrna_mapping_bootstrap(
                 return True
         return False
     
-    # Add ===== 代表回のデータフレーム作成 =====
-    conflict_threshold = 0.35  # promote と inhibit が両方35%以上なら衝突
+    # Add ===== Create representative run DataFrame =====
+    conflict_threshold = 0.35  # Conflict if both promote and inhibit are ≥35%
     consensus_edges_list = []
     
     for (y, z), cnt in edge_counts.items():
-        # 方向Infoの集約
+        # Aggregate directional information
         dirs = edge_directions.get((y, z), {"promote": 0, "inhibit": 0, "neutral": 0})
         total = sum(dirs.values())
         consensus_dir = max(dirs, key=dirs.get) if total > 0 else "neutral"
@@ -3459,7 +3459,7 @@ def scrna_mapping_bootstrap(
         
         is_ambiguous = (promote_ratio >= conflict_threshold and inhibit_ratio >= conflict_threshold)
         
-        # phi値の統計量
+        # Statistics of phi values
         phi_values = edge_phi_values.get((y, z), [])
         if len(phi_values) > 0:
             phi_mean = float(np.mean(phi_values))
@@ -3478,7 +3478,7 @@ def scrna_mapping_bootstrap(
             "count": int(cnt),
             "B": int(n_bootstrap),
             
-            # 方向の一貫性
+            # Directional consistency
             "dir_consensus": "ambiguous" if is_ambiguous else consensus_dir,
             "promote_ratio": round(promote_ratio, 4),
             "inhibit_ratio": round(inhibit_ratio, 4),
@@ -3487,7 +3487,7 @@ def scrna_mapping_bootstrap(
             "inhibit_count": int(dirs["inhibit"]),
             "neutral_count": int(dirs["neutral"]),
             
-            # 強度の統計量
+            # Strength statistics
             "phi_mean": round(phi_mean, 4) if not np.isnan(phi_mean) else None,
             "phi_median": round(phi_median, 4) if not np.isnan(phi_median) else None,
             "phi_std": round(phi_std, 4) if not np.isnan(phi_std) else None,
@@ -3508,36 +3508,36 @@ def scrna_mapping_bootstrap(
     
     df_progress = pd.DataFrame(progress_rows).sort_values("boot_id").reset_index(drop=True)
     
-    # 代表回のcellデータ再generate
+    # Regenerate cell data for representative run
     seed_rep = int(seed_master + 1000 + representative_boot_id)
     rng_rep = np.random.RandomState(seed_rep)
     idx_rep = rng_rep.choice(len(df_aug), size=n_boot, replace=True)
     df_rep_mapped = df_aug.iloc[idx_rep].reset_index(drop=True).copy()
-    #jit = 0.5            <- 不要なジッタ
+    #jit = 0.5            <- unnecessary jitter
     #df_rep_mapped["x"] = df_rep_mapped["x"].astype(float) + rng_rep.normal(0, jit, size=len(df_rep_mapped))
     #df_rep_mapped["y"] = df_rep_mapped["y"].astype(float) + rng_rep.normal(0, jit, size=len(df_rep_mapped))
     
     
     print(f"[DONE] Representative boot_id: {representative_boot_id}")
     
-    # ===== df_rep_tripにDB照合列（元の仕様）=====
+    # ===== Add DB-matching columns to df_rep_trip (original specification) =====
     print(f"[INFO] Adding database validation columns to representative_triplets...")
     df_rep_trip["RegNetwork_XY"] = df_rep_trip.apply(lambda r: _in_reg(r["X"], r["Y"]), axis=1)
     df_rep_trip["RegNetwork_YX"] = df_rep_trip.apply(lambda r: _in_reg(r["Y"], r["X"]), axis=1)
     df_rep_trip["RegNetwork_YZ"] = df_rep_trip.apply(lambda r: _in_reg(r["Y"], r["Z"]), axis=1)
     df_rep_trip["RegNetwork_ZY"] = df_rep_trip.apply(lambda r: _in_reg(r["Z"], r["Y"]), axis=1)
     
-    # Add ===== df_supportにDB照合列（両方向）=====
+    # Add ===== Add DB-matching columns to df_support (both directions) =====
     print(f"[INFO] Adding database validation columns to edge support tables...")
     df_support["RegNetwork_YZ"] = df_support.apply(lambda r: _in_reg(r["Y"], r["Z"]), axis=1)
     df_support["RegNetwork_ZY"] = df_support.apply(lambda r: _in_reg(r["Z"], r["Y"]), axis=1)
     
-    # Calculate consensus_edgesはdf_supportからextract
+    # Calculate consensus_edges is extracted from df_support
     df_consensus = df_support[df_support["pi"] >= tau_consensus].copy()
     
-    # ===== Precisioncalculate（共通関数）=====
+    # ===== Precision calculation (common function) =====
     def _ratio_counts(df, col):
-        """列の True 率"""
+        """True ratio in a column"""
         if col not in df.columns:
             return 0.0, 0, 0
         true_count = int(df[col].fillna(False).sum())
@@ -3545,7 +3545,7 @@ def scrna_mapping_bootstrap(
         ratio = (true_count / total_count) if total_count > 0 else 0.0
         return ratio, true_count, total_count
     
-    # ===== 1. Representative Triplets のPrecision Summary =====
+    # ===== 1. Precision Summary of Representative Triplets =====
     print(f"[INFO] Calculating precision for representative triplets...")
     
     r_xy, t_xy, n_xy = _ratio_counts(df_rep_trip, "RegNetwork_XY")
@@ -3570,12 +3570,12 @@ def scrna_mapping_bootstrap(
         "precision_YZ_over_ZY_count": round(precision_yz_zy_count, 6),
     }])
     
-    # ===== 2. Consensus Edges のPrecision Summary =====
+    # ===== 2. Precision Summary of Consensus Edges =====
     print(f"[INFO] Calculating precision for consensus edges...")
     
     n_consensus = len(df_consensus)
     
-    # Y→Z vs Z→Y のみ（consensus edgesはedgeなのでXYは無い）
+    # Only Y→Z vs Z→Y (consensus edges are edges, so no XY)
     r_yz_c, t_yz_c, n_yz_c = _ratio_counts(df_consensus, "RegNetwork_YZ")
     r_zy_c, t_zy_c, n_zy_c = _ratio_counts(df_consensus, "RegNetwork_ZY")
     
@@ -3590,7 +3590,7 @@ def scrna_mapping_bootstrap(
         "precision_YZ_over_ZY_count": round(precision_yz_zy_count_c, 6),
     }])
     
-    # いずれかの方向でDB-backed
+    # Backed by DB in at least one direction
     n_backed = int((df_consensus["RegNetwork_YZ"] | df_consensus["RegNetwork_ZY"]).sum())
     
     print(f"[INFO] Consensus edges backed by databases:")
@@ -3600,9 +3600,9 @@ def scrna_mapping_bootstrap(
     print(f"       Either direction: {n_backed}/{n_consensus} ({n_backed/n_consensus*100:.1f}%)")
     print(f"[DONE] Consensus edges (tau={tau_consensus}): {n_consensus}")
 
-    # ===== コンセンサス・tripletaggregate =====
+    # ===== Consensus triplet aggregation =====
     
-    # 1) 出現回数と方向Info、phi値をカウント
+    # 1) Count occurrences, directional info, and phi values
     triplet_counts = {}  # key = (X, Y, Z), val = count
     triplet_directions_xy = {}  # key = (X, Y, Z), val = {"promote": count, ...}
     triplet_directions_yz = {}
@@ -3616,7 +3616,7 @@ def scrna_mapping_bootstrap(
             triplet = (row["X"], row["Y"], row["Z"])
             triplet_counts[triplet] = triplet_counts.get(triplet, 0) + 1
             
-            # XY方向
+            # XY direction
             dir_xy = row.get("dir_XY", "neutral")
             if triplet not in triplet_directions_xy:
                 triplet_directions_xy[triplet] = {"promote": 0, "inhibit": 0, "neutral": 0}
@@ -3628,7 +3628,7 @@ def scrna_mapping_bootstrap(
                     triplet_phi_xy[triplet] = []
                 triplet_phi_xy[triplet].append(float(phi_yx))
             
-            # YZ方向
+            # YZ direction
             dir_yz = row.get("dir_YZ", "neutral")
             if triplet not in triplet_directions_yz:
                 triplet_directions_yz[triplet] = {"promote": 0, "inhibit": 0, "neutral": 0}
@@ -3640,7 +3640,7 @@ def scrna_mapping_bootstrap(
                     triplet_phi_yz[triplet] = []
                 triplet_phi_yz[triplet].append(float(phi_zy))
     
-    # 2) consensus判定
+    # 2) Consensus determination
     triplet_threshold = ceil(tau_consensus * n_bootstrap)
     conflict_threshold = 0.35
     
@@ -3649,7 +3649,7 @@ def scrna_mapping_bootstrap(
         if cnt < triplet_threshold:
             continue
         
-        # XY方向の集約
+        # Aggregate XY direction
         dirs_xy = triplet_directions_xy.get((x, y, z), {"promote": 0, "inhibit": 0, "neutral": 0})
         total_xy = sum(dirs_xy.values())
         consensus_dir_xy = max(dirs_xy, key=dirs_xy.get) if total_xy > 0 else "neutral"
@@ -3658,7 +3658,7 @@ def scrna_mapping_bootstrap(
         inhibit_ratio_xy = dirs_xy["inhibit"] / total_xy if total_xy > 0 else 0.0
         is_ambiguous_xy = (promote_ratio_xy >= conflict_threshold and inhibit_ratio_xy >= conflict_threshold)
         
-        # XY phi統計量
+        # XY phi statistics
         phi_xy_values = triplet_phi_xy.get((x, y, z), [])
         if len(phi_xy_values) > 0:
             phi_xy_mean = float(np.mean(phi_xy_values))
@@ -3667,7 +3667,7 @@ def scrna_mapping_bootstrap(
         else:
             phi_xy_mean = phi_xy_median = phi_xy_std = np.nan
         
-        # YZ方向の集約
+        # Aggregate YZ direction
         dirs_yz = triplet_directions_yz.get((x, y, z), {"promote": 0, "inhibit": 0, "neutral": 0})
         total_yz = sum(dirs_yz.values())
         consensus_dir_yz = max(dirs_yz, key=dirs_yz.get) if total_yz > 0 else "neutral"
@@ -3676,7 +3676,7 @@ def scrna_mapping_bootstrap(
         inhibit_ratio_yz = dirs_yz["inhibit"] / total_yz if total_yz > 0 else 0.0
         is_ambiguous_yz = (promote_ratio_yz >= conflict_threshold and inhibit_ratio_yz >= conflict_threshold)
         
-        # YZ phi統計量
+        # YZ phi statistics
         phi_yz_values = triplet_phi_yz.get((x, y, z), [])
         if len(phi_yz_values) > 0:
             phi_yz_mean = float(np.mean(phi_yz_values))
@@ -3690,7 +3690,7 @@ def scrna_mapping_bootstrap(
             "count": cnt,
             "pi": cnt / float(n_bootstrap),
             
-            # XY方向
+            # XY direction
             "dir_XY_consensus": "ambiguous" if is_ambiguous_xy else consensus_dir_xy,
             "dir_XY_promote_ratio": round(promote_ratio_xy, 4),
             "dir_XY_inhibit_ratio": round(inhibit_ratio_xy, 4),
@@ -3698,7 +3698,7 @@ def scrna_mapping_bootstrap(
             "phi_XY_median": round(phi_xy_median, 4) if not np.isnan(phi_xy_median) else None,
             "phi_XY_std": round(phi_xy_std, 4) if not np.isnan(phi_xy_std) else None,
             
-            # YZ方向
+            # YZ direction
             "dir_YZ_consensus": "ambiguous" if is_ambiguous_yz else consensus_dir_yz,
             "dir_YZ_promote_ratio": round(promote_ratio_yz, 4),
             "dir_YZ_inhibit_ratio": round(inhibit_ratio_yz, 4),
@@ -3717,7 +3717,7 @@ def scrna_mapping_bootstrap(
         n_triplets=len(df_consensus_triplets),
         notes=f"pi>={tau_consensus:.2f}, from {len(triplet_counts)} unique")
     
-    # 3) 既知DBとの照合（tripletは X→Y と Y→Z の両方向を検査）
+    # 3) Match against known DBs (for triplets, check both directions X→Y and Y→Z)
     if not df_consensus_triplets.empty:
         df_consensus_triplets["RegNetwork_XY"] = df_consensus_triplets.apply(
             lambda r: _in_reg(r["X"], r["Y"]), axis=1
@@ -3731,7 +3731,7 @@ def scrna_mapping_bootstrap(
         df_consensus_triplets["RegNetwork_ZY"] = df_consensus_triplets.apply(
             lambda r: _in_reg(r["Z"], r["Y"]), axis=1
         )
-        # ★ converged 用：X↔Z もDB照合しておく
+        # ★ For converged: also check X↔Z against DB
         df_consensus_triplets["RegNetwork_XZ"] = df_consensus_triplets.apply(
             lambda r: _in_reg(r["X"], r["Z"]), axis=1
         )
@@ -3739,7 +3739,7 @@ def scrna_mapping_bootstrap(
             lambda r: _in_reg(r["Z"], r["X"]), axis=1
         )
     
-    # 4) 精度サマリ（方向の当たりをtriplet単位で）
+    # 4) Precision summary (directional hits at the triplet level)
     r_xy_t, t_xy_t, n_xy_t = _ratio_counts(df_consensus_triplets, "RegNetwork_XY")
     r_yx_t, t_yx_t, n_yx_t = _ratio_counts(df_consensus_triplets, "RegNetwork_YX")
     r_yz_t, t_yz_t, n_yz_t = _ratio_counts(df_consensus_triplets, "RegNetwork_YZ")
@@ -3774,8 +3774,8 @@ def scrna_mapping_bootstrap(
     # ===== overlaygenerate =====
     print(f"[INFO] Generating overlays for DB-backed triplets...")
     
-    # RegNetwork_XY または RegNetwork_YZ が True のものだけを許可
-    # OR と AND の両方を用意
+    # Allow only those with RegNetwork_XY or RegNetwork_YZ equal to True
+    # Prepare both OR and AND
     mask_any_true  = df_rep_trip["RegNetwork_XY"].fillna(False) | df_rep_trip["RegNetwork_YZ"].fillna(False)
     mask_both_true = df_rep_trip["RegNetwork_XY"].fillna(False) & df_rep_trip["RegNetwork_YZ"].fillna(False)
     
@@ -3784,9 +3784,9 @@ def scrna_mapping_bootstrap(
         df_rep_trip.loc[mask_any_true, "Y"],
         df_rep_trip.loc[mask_any_true, "Z"],
     ))
-    print(f"[INFO] overlay許可数 (XY or YZ True): {len(ok_set)} / {len(df_rep_trip)}")
+    print(f"[INFO] Number of triplets allowed for overlay (XY or YZ True): {len(ok_set)} / {len(df_rep_trip)}")
     
-    # フォールバック（ok_set が空のときは score だけで通す）
+    # Fallback (if ok_set is empty, allow based on score only)
     if len(ok_set) == 0:
         print("[WARN] No DB-backed triplets; falling back to score-only gating for overlay.")
         ok_set = set(zip(
@@ -3800,29 +3800,29 @@ def scrna_mapping_bootstrap(
         df_rep_trip.loc[mask_both_true, "Y"].astype(str).str.upper(),
         df_rep_trip.loc[mask_both_true, "Z"].astype(str).str.upper(),
     ))
-    print(f"[INFO] both_true数 (XY & YZ True):   {len(ok_set_both)} / {len(df_rep_trip)}")
+    print(f"[INFO] Number of both_true (XY & YZ True):   {len(ok_set_both)} / {len(df_rep_trip)}")
     
-    # both_true用のサブフォルダ（該当があるときのみ作成）
+    # Subfolder for both_true (create only when applicable)
     if len(ok_set_both) > 0:
         both_dir = over_dir / "both_true"
         both_dir.mkdir(parents=True, exist_ok=True)
     
-    # overlay候補をok_setでフィルタ
+    # Filter overlay candidates by ok_set
     ok_triplets = df_rep_trip[mask_any_true].copy()
     
-    # Calculate save数制限
+    # Limit number of saved overlays
     ok_triplets = ok_triplets.head(max_overlays_total)
     
-    # anchor別カウンター
+    # Anchor-wise counters
     saved_per_anchor = {}
     saved_total = 0
     saved_both = 0
     
-    # 背景色（3色マルチカラー）
+    # Background colors (3-color multicolor)
     color_seq = [
-        (0.05, 0.10, 0.95),  # 赤 (BGR)
-        (0.10, 0.95, 0.10),  # 緑
-        (0.95, 0.10, 0.05),  # 青
+        (0.05, 0.10, 0.95),  # Red (BGR)
+        (0.10, 0.95, 0.10),  # Green
+        (0.95, 0.10, 0.05),  # Blue
     ]
     
     for idx, row in ok_triplets.iterrows():
@@ -3831,11 +3831,11 @@ def scrna_mapping_bootstrap(
         
         X, Y, Z = row["X"], row["Y"], row["Z"]
         
-        # anchor別制限
+        # Per-anchor limit
         if saved_per_anchor.get(X, 0) >= max_overlays_per_anchor:
             continue
         
-        # Tripletデータフレーム（fields使用）
+        # Triplet DataFrame (using fields)
         df_trip_overlay = pd.DataFrame({
             "x": df_rep_mapped["x"].to_numpy(),
             "y": df_rep_mapped["y"].to_numpy(),
@@ -3844,7 +3844,7 @@ def scrna_mapping_bootstrap(
             "gene_Z": fields[Z][idx_rep],
         })
         
-        # 最低点数チェック（Qhull対策）
+        # Minimum point check (for Qhull prevention)
         xy = df_trip_overlay[["x","y"]].to_numpy()
         mask_finite = np.isfinite(xy).all(axis=1)
         xy = xy[mask_finite]
@@ -3854,10 +3854,10 @@ def scrna_mapping_bootstrap(
         if xy_unique.shape[0] < 4:
             continue
         
-        # 出力パス
+        # Output path
         out_png = str(over_dir / f"{X}_{Y}_{Z}.png")
         
-        # 方向Info
+        # Direction info
         dir_XY = row.get("dir_XY", "neutral")
         dir_YZ = row.get("dir_YZ", "neutral")
         phi_YX_signed = row.get("phi_YX_signed", None)
@@ -3891,7 +3891,7 @@ def scrna_mapping_bootstrap(
                 saved_total += 1
                 saved_per_anchor[X] = saved_per_anchor.get(X, 0) + 1
                 
-                # 両方Trueならサブフォルダにもコピー
+                # If both are True, also copy to the subfolder
                 key = (str(X).upper(), str(Y).upper(), str(Z).upper())
                 if key in ok_set_both:
                     dst = str(both_dir / f"{X}_{Y}_{Z}.png")
@@ -3909,13 +3909,13 @@ def scrna_mapping_bootstrap(
     if saved_both > 0:
         print(f"[INFO] Copied {saved_both} to both_true subfolder")
     
-    # ===== 真の進捗（累積consensusedgeの収束） =====
+    # ===== True progress (convergence of cumulative consensus edges) =====
     print(f"[INFO] Calculating convergence progress...")
     
     convergence_rows = []
     cumulative_edge_counts = {}
     
-    # bootstrapIDでソートして累積calculate
+    # Sort by bootstrap ID and compute cumulative counts
     sorted_boot_ids = sorted(triplet_cache.keys())
     
     for idx, boot_id in enumerate(sorted_boot_ids):
@@ -3924,19 +3924,19 @@ def scrna_mapping_bootstrap(
         if df_trip.empty:
             continue
         
-        # このラウンドのedge
+        # Edges in this round
         edges = set(map(tuple, df_trip[["Y","Z"]].astype(str).itertuples(index=False, name=None)))
         
-        # 累積カウント
+        # Cumulative count
         for e in edges:
             cumulative_edge_counts[e] = cumulative_edge_counts.get(e, 0) + 1
         
-        # 現時点（1〜idx+1回目まで）でのconsensusedge数
+        # Number of consensus edges at this point (after rounds 1 to idx+1)
         rounds_so_far = idx + 1
         threshold_now = ceil(tau_consensus * rounds_so_far)
         consensus_now = sum(1 for cnt in cumulative_edge_counts.values() if cnt >= threshold_now)
         
-        # 全edge数
+        # Total number of edges
         total_edges_now = len(cumulative_edge_counts)
         
         convergence_rows.append({
@@ -3949,11 +3949,11 @@ def scrna_mapping_bootstrap(
     
     df_convergence = pd.DataFrame(convergence_rows)
     
-    # ===== ファイルsave =====
+    # ===== Save files =====
     rep_dir = Path(work_dir) / "phi_reports"
     rep_dir.mkdir(parents=True, exist_ok=True)
     
-    # 1. 全edgeのサポートInfo
+    # 1. Support info for all edges
     all_edges_csv = rep_dir / "all_edges_support.csv"
     df_support.to_csv(all_edges_csv, index=False)
     print(f"[SAVED] All edges support ({len(df_support)} unique edges): {all_edges_csv}")
@@ -3986,24 +3986,24 @@ def scrna_mapping_bootstrap(
     os.replace(tmp_csv_ct, consensus_triplet_precision_csv)
     print(f"[SAVED] Consensus triplet precision summary: {consensus_triplet_precision_csv}")
         
-    # 4. 代表回のtriplet
+    # 4. Representative triplets
     trip_csv = rep_dir / "representative_triplets.csv"
     df_rep_trip.to_csv(trip_csv, index=False)
     print(f"[SAVED] Representative triplets ({len(df_rep_trip)} triplets): {trip_csv}")
     
-    # 5. Representative Triplets Precision Summary（原子的save）
+    # 5. Representative Triplets Precision Summary (atomic save)
     triplet_precision_csv = rep_dir / "triplet_precision_summary.csv"
     tmp_csv2 = rep_dir / (triplet_precision_csv.name + ".tmp")
     triplet_precision_summary.to_csv(tmp_csv2, index=False)
     os.replace(tmp_csv2, triplet_precision_csv)
     print(f"[SAVED] Triplet precision summary: {triplet_precision_csv}")
     
-    # 6. 代表回のcellデータ
+    # 6. Representative cell data
     cells_csv = rep_dir / "representative_mapped_cells.csv"
     df_rep_mapped.to_csv(cells_csv, index=False)
     print(f"[SAVED] Representative mapped cells ({len(df_rep_mapped)} cells): {cells_csv}")
     
-    # 仮想マルチカラーIHC（任意）
+    # Virtual multicolor IHC (optional)
     try:
         GENE_LIST = ["EPCAM", "CDX2", "CD8A", "MS4A1", "ITGAE", "CD68"]
         multicolor_ihc(img, df_rep_mapped, work_dir, GENE_LIST, w, v)
@@ -4011,41 +4011,41 @@ def scrna_mapping_bootstrap(
     except Exception as e:
         print(f"[WARN] multicolor_ihc failed: {e}")
     
-    # 7. 各bootstrap回の独立結果
+    # 7. Independent results of each bootstrap round
     rounds_csv = rep_dir / "bootstrap_rounds_summary.csv"
     df_progress.to_csv(rounds_csv, index=False)
     print(f"[SAVED] Bootstrap rounds summary: {rounds_csv}")
     
-    # 8. 収束進捗
+    # 8. Convergence progress
     convergence_csv = rep_dir / "bootstrap_convergence.csv"
     df_convergence.to_csv(convergence_csv, index=False)
     print(f"[SAVED] Bootstrap convergence: {convergence_csv}")
     
-    # 9. サマリーJSON
+    # 9. Summary JSON
     summary = {
         "representative_boot_id": int(representative_boot_id),
         "bootstrap_rounds": int(n_bootstrap),
         "tau_consensus": float(tau_consensus),
         "consensus_threshold_description": f"Edges appearing in >={tau_consensus*100:.0f}% of bootstrap rounds",
         
-        # edge統計
+        # Edge statistics
         "total_unique_edges": int(len(df_support)),
         "consensus_edges_count": int(n_consensus),
         "consensus_edges_ratio": float(n_consensus / len(df_support)) if len(df_support) > 0 else 0.0,
         "consensus_edges_db_backed": int(n_backed),
         
-        # 代表回統計
+        # Representative statistics
         "representative_triplets_count": int(len(df_rep_trip)),
         "representative_cells_count": int(len(df_rep_mapped)),
         "overlays_generated": int(saved_total),
         
-        # Parameter
+        # Parameters
         "n_boot_per_round": int(n_boot),
         "seed_master": int(seed_master),
         "path_score_threshold": float(path_score_threshold),
     }
     
-    # パイプライン統計のsave
+    # Save pipeline statistics
     df_pipeline_stats = pd.DataFrame(pipeline_stats)
     pipeline_stats_csv = rep_dir / "pipeline_statistics.csv"
     df_pipeline_stats.to_csv(pipeline_stats_csv, index=False)
@@ -4056,7 +4056,7 @@ def scrna_mapping_bootstrap(
         json.dump(summary, f, indent=2)
     print(f"[SAVED] Summary: {summary_json}")
     
-    # 統計Infoを表示
+    # Display statistical information
     print(f"\n{'='*60}")
     print(f"Bootstrap Analysis Summary")
     print(f"{'='*60}")
@@ -4077,7 +4077,7 @@ def scrna_mapping_bootstrap(
     print(f"")
     print(f"Convergence:")
     if len(df_convergence) > 0:
-        # 50回ごとの節目を表示
+        # Display milestones every 50 rounds
         milestones = [50, 100, 150, 200, 250, 300]
         for m in milestones:
             if m <= len(df_convergence):
@@ -4095,10 +4095,10 @@ def scrna_mapping_bootstrap(
     
     result = {
         "triplets": df_consensus_triplets,
-        "edges": df_consensus,              # ← df_support ではなく閾値通過後
-        "edges_all": df_support,            # 閾値前の全ユニークedge（便利）
+        "edges": df_consensus,              # ← df_support rather than threshold-passed
+        "edges_all": df_support,            # All unique edges before thresholding (convenient)
         "rep_triplets": df_rep_trip,
-        "rep_cells": df_rep_mapped,         # GAM用の tau + 座標 + gene_* がそのまま入ってる
+        "rep_cells": df_rep_mapped,         # For GAM, tau + coordinates + gene_* included as-is
         "convergence": df_convergence,
         "pipeline_stats": df_pipeline_stats,
         "summary": summary,
@@ -4116,21 +4116,21 @@ def scrna_mapping_bootstrap(
 
 
 # ===============================
-# 0) ユーティリティ
+# 0) Utilities
 # ===============================
 
 def _as_float_array(a):
-    """NumPyの安全なfloat配列化（NaN/infを0に）"""
+    """Safely convert to NumPy float array (replace NaN/inf with 0)"""
     x = np.asarray(a, dtype=float)
     np.nan_to_num(x, copy=False)
     return x
 
 def _block_bootstrap_indices(n: int, K: int = 40, B: int = 100, rng: Optional[int] = 42) -> List[np.ndarray]:
     """
-    擬時間順序を保ったブロック・bootstrapのインデックス列を返す。
-    n: 観測数（tauでソート後）
-    K: ブロック数
-    B: bootstrap回数
+    Return index arrays for block bootstrap while preserving pseudo-time ordering.
+    n: number of observations (after sorting by tau)
+    K: number of blocks
+    B: number of bootstrap iterations
     """
     r = np.random.default_rng(rng)
     blocks = np.array_split(np.arange(n), K)
@@ -4141,7 +4141,7 @@ def _block_bootstrap_indices(n: int, K: int = 40, B: int = 100, rng: Optional[in
     return boots
 
 # ===============================
-# 1) tau を df_expr からgenerate/保証する
+# 1) Generate/ensure tau from df_expr
 # ===============================
 
 def ensure_tau_from_df_expr(
@@ -4151,39 +4151,40 @@ def ensure_tau_from_df_expr(
     force_recompute: bool = False
 ) -> pd.DataFrame:
     """
-    df_expr に 'tau' 列を必ず用意する。
-    - 既に tau があり、force_recompute=False なら何もしない
-    - 無ければ gene_ で始まる列の PC1 を 0-1 スケールして tau として付与
-    - anchor_gene_for_orientation が与えられ、相関が負なら tau を反転（0-1 -> 1-0）
+    Ensure that df_expr contains a 'tau' column.
+    - If tau already exists and force_recompute=False, do nothing
+    - Otherwise, compute PC1 of columns starting with gene_ and scale to 0–1 as tau
+    - If anchor_gene_for_orientation is given and the correlation is negative,
+      invert tau (0–1 → 1–0)
     """
     df = df_expr.copy()
     if ("tau" in df.columns) and (not force_recompute):
-        # 既存の tau を尊重
+        # Respect existing tau
         tau = _as_float_array(df["tau"].values)
     else:
-        # gene_列のみextract
+        # Extract only gene_ columns
         gene_cols = [c for c in df.columns if c.startswith(gene_prefix)]
         if len(gene_cols) < 3:
             raise ValueError("Not enough gene columns to compute pseudotime. Need >=3 gene_ columns or provide 'tau'.")
         X = _as_float_array(df[gene_cols].values)
         pca = PCA(n_components=1, random_state=0)
         pc1 = pca.fit_transform(X).ravel()
-        # 0-1 スケール
+        # Scale to 0–1
         pmin, pmax = float(np.min(pc1)), float(np.max(pc1))
         tau = (pc1 - pmin) / (pmax - pmin + 1e-12)
-        # 向き合わせ（任意）
+        # Orientation alignment (optional)
         if anchor_gene_for_orientation:
             ag = f"{gene_prefix}{anchor_gene_for_orientation}"
             if ag in df.columns:
                 corr = np.corrcoef(tau, _as_float_array(df[ag].values))[0, 1]
                 if np.isfinite(corr) and corr < 0:
                     tau = 1.0 - tau
-    # 代入
+    # Assign
     df["tau"] = tau
     return df
 
 # ===============================
-# 2) GAM（pyGAM）で 媒介/収束 判定
+# 2) Mediation / convergence assessment with GAM (pyGAM)
 # ===============================
 import io
 import contextlib
@@ -4193,8 +4194,8 @@ def _fit_three_gams_pygam(df_xyzt: pd.DataFrame, lam: float = 1.0, n_splines: in
     M1: Z ~ s(tau) + s(X)
     M2: Z ~ s(tau) + s(Y)
     M3: Z ~ s(tau) + s(X) + s(Y)
-    を pyGAM でフィット。
-    収束しなかった場合は AIC, pX, pY を NaN にして返す。
+    Fit these models using pyGAM.
+    If fitting does not converge, return AIC, pX, and pY as NaN.
     """
     XtauX = df_xyzt[["tau", "X"]].values
     XtauY = df_xyzt[["tau", "Y"]].values
@@ -4203,11 +4204,11 @@ def _fit_three_gams_pygam(df_xyzt: pd.DataFrame, lam: float = 1.0, n_splines: in
     
     def _safe_fit(X, y, desc):
         try:
-            # Warningを抑制してフィット（pygam の "did not converge" も含めて黙らせる）
+            # Fit while suppressing warnings (including pyGAM "did not converge" messages)
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 with np.errstate(divide='ignore', invalid='ignore'):
-                    # stdout/stderr に出る収束メッセージを無視
+                    # Ignore convergence messages printed to stdout/stderr
                     with contextlib.redirect_stdout(io.StringIO()), \
                          contextlib.redirect_stderr(io.StringIO()):
                         gam = LinearGAM(
@@ -4217,7 +4218,7 @@ def _fit_three_gams_pygam(df_xyzt: pd.DataFrame, lam: float = 1.0, n_splines: in
             aic = float(gam.statistics_.get("AIC", np.nan))
             return gam, aic
         except Exception as e:
-            # 本当に落ちた場合だけこちらに来る
+            # Only reaches here when the fit truly fails
             print(f"[WARN] GAM fit failed in {desc}: {e}")
             return None, float("nan")
     
@@ -4261,20 +4262,20 @@ def analyze_triplet_gam(
     lam: float = 1.0, n_splines: int = 8,
     B: int = 0, K: int = 40, rng: int = 42,
     p_thresh: float = 0.05, dAIC_thresh: float = 2.0,
-    support_thresh: float = 0.6  # 最終判定に使う support のしきい値
+    support_thresh: float = 0.6  # Support threshold used for the final decision
 ) -> Dict[str, Any]:
     """
-    X→Y→Z の媒介関係と X→Z←Y の収束関係を GAM で判定
+    Assess mediation X→Y→Z and convergence X→Z←Y using GAM.
     
-    - mediated_single / converged_single : 元データ1回の判定
-    - mediated / converged : （B>0 時）bootstrap support に基づく最終判定
+    - mediated_single / converged_single : decision on the original (single) dataset
+    - mediated / converged : final decision based on bootstrap support (when B>0)
     """
     
     df = expr_df_with_tau[["tau", X_gene, Y_gene, Z_gene]].copy()
     df.columns = ["tau", "X", "Y", "Z"]
     df = df.sort_values("tau").reset_index(drop=True)
     
-    # --- 元データ1回分のフィット ---
+    # --- Fit once on the original dataset ---
     stats = _fit_three_gams_pygam(df, lam=lam, n_splines=n_splines)
     
     A1 = stats.get("AIC1", np.nan)
@@ -4283,7 +4284,7 @@ def analyze_triplet_gam(
     pX = stats.get("pX", np.nan)
     pY = stats.get("pY", np.nan)
     
-    # 判定不能
+    # Cannot determine
     if not np.isfinite(A3) or (not np.isfinite(pX) and not np.isfinite(pY)):
         return dict(
             X=X_gene, Y=Y_gene, Z=Z_gene,
@@ -4299,7 +4300,7 @@ def analyze_triplet_gam(
     dAIC_X = A1 - A3 if np.isfinite(A1) else np.nan
     dAIC_Y = A2 - A3 if np.isfinite(A2) else np.nan
     
-    # --- 元データ1回の媒介/収束（排他的） ---
+    # --- Single-run mediation/convergence (mutually exclusive) ---
     x_sig = (pX < p_thresh)
     y_sig = (pY < p_thresh)
     
@@ -4313,7 +4314,7 @@ def analyze_triplet_gam(
         mediated_single = 0
         converged_single = 0
     
-    # ここで一旦 out を作る（B=0 ならこの値がそのまま最終）
+    # Construct out here (if B=0, these values are the final result)
     out = dict(
         X=X_gene, Y=Y_gene, Z=Z_gene,
         pX=pX, pY=pY,
@@ -4328,7 +4329,7 @@ def analyze_triplet_gam(
         status="determined"
     )
     
-    # --- ここから bootstrap（B<=0ならスキップ） ---
+    # --- Bootstrap from here (skip if B<=0) ---
     if not (B and B > 0):
         return out
     
@@ -4387,13 +4388,13 @@ def analyze_triplet_gam(
     out["con_support"] = con_support
     out["boot_success_rate"] = boot_success_rate
     
-    # --- support に基づく最終ラベル決定 ---
-    # 1) そもそもフィットが不安定なら single を残して "unstable"
+    # --- Determine final labels based on support ---
+    # 1) If the fit itself is unstable, keep the single-run result and mark as "unstable"
     if success_count == 0 or boot_success_rate < 0.5:
         out["status"] = "unstable"
         return out
     
-    # 2) support が十分高い方を採用（しきい値 + 多い方）
+    # 2) Choose the side with sufficiently high support (above threshold and larger than the other)
     final_med = 0
     final_con = 0
     
@@ -4404,14 +4405,14 @@ def analyze_triplet_gam(
         final_med = 0
         final_con = 1
     else:
-        # 両方しきい値未満 or ほぼ同程度 → 決め打ちしない
+        # Both below threshold or nearly equal → do not force a decision
         final_med = 0
         final_con = 0
     
     out["mediated"] = final_med
     out["converged"] = final_con
     
-    # ラベルの意味を status に反映
+    # Reflect label meaning in status
     if final_med == 1:
         out["status"] = "mediated_supported"
     elif final_con == 1:
@@ -4422,9 +4423,8 @@ def analyze_triplet_gam(
     return out
 
 
-
 # ===============================
-# 3) consensus_triplets に対して一括適用
+# 3) Batch apply to consensus_triplets
 # ===============================
 
 def run_gam_on_consensus_triplets(
@@ -4438,21 +4438,21 @@ def run_gam_on_consensus_triplets(
     p_thresh: float = 0.05, dAIC_thresh: float = 2.0,
     support_thresh: float = 0.6,   # <- Added
     out_csv: str = None,
-    work_dir: str = None,      # ★ add: WORK_DIR を渡す
-    img = None,                # ★ add: 元画像（multicolor_ihc 用）
-    patch_width: int = None    # ★ add: render_bundle_overlay の patch_width (= w)
+    work_dir: str = None,      # ★ add: pass WORK_DIR
+    img = None,                # ★ add: original image (for multicolor_ihc)
+    patch_width: int = None    # ★ add: patch_width (= w) for render_bundle_overlay
 ) -> pd.DataFrame:
     """
-    consensus_triplets に対して GAM 媒介・収束判定を一括実行
+    Run GAM-based mediation/convergence assessment in batch for consensus_triplets.
     
-    Parameter:
-    - out_csv: 絶対パスで指定すること（例: "/path/to/output.csv"）
+    Parameters:
+    - out_csv: must be specified as an absolute path (e.g., "/path/to/output.csv")
     
-    修正点:
-    - out_csv は絶対パスのみを受け付ける
-    - 判定不能ケースを -1 でマーク
-    - bootstrapの成功率も記録
-    - 媒介と収束を排他的に判定
+    Modifications:
+    - out_csv accepts only absolute paths
+    - Mark undeterminable cases with -1
+    - Record bootstrap success rate
+    - Mediation and convergence are evaluated in a mutually exclusive manner
     """
     
     print("\n[GAM] ===============================")
@@ -4461,13 +4461,13 @@ def run_gam_on_consensus_triplets(
     
     try:
         # ---------------------------------
-        # 入力Infoログ
+        # Log input info
         # ---------------------------------
         print(f"[GAM] expr_df shape = {df_expr.shape}")
         print(f"[GAM] consensus_triplets = {len(df_consensus_triplets)}")
 
         # ---------------------------------
-        # tau の保証
+        # Ensure tau
         # ---------------------------------
         print("[GAM] ensuring tau ...")
         expr = ensure_tau_from_df_expr(
@@ -4478,20 +4478,20 @@ def run_gam_on_consensus_triplets(
         )
         print("[GAM] tau ensured. Columns head:", expr.columns[:10].tolist())
         
-        # gene_接頭辞を外す
+        # Strip gene_ prefix
         rename_map = {c: c.replace(gene_prefix, "") for c in expr.columns if c.startswith(gene_prefix)}
         expr_renamed = expr.rename(columns=rename_map)
         
         # ---------------------------------
-        # triplet の前処理
+        # Preprocess triplets
         # ---------------------------------
         if not {"X","Y","Z"}.issubset(df_consensus_triplets.columns):
-            print("[GAM][ERROR] df_consensus_triplets に X,Y,Z がありません")
+            print("[GAM][ERROR] df_consensus_triplets does not contain X, Y, Z")
             return pd.DataFrame()
         
         trp = df_consensus_triplets.copy()
         
-        # フィルタ（任意）
+        # Optional filtering
         if filter_top is not None:
             col = filter_top.get("col", "pi")
             thr = filter_top.get("min", 0.6)
@@ -4500,14 +4500,14 @@ def run_gam_on_consensus_triplets(
                 trp = trp.loc[trp[col] >= thr].copy()
                 print(f"[GAM] filter: {col}>={thr}: {before}→{len(trp)}")
             else:
-                print(f"[GAM][WARN] filter_top col '{col}' がありません。フィルタは無効。")
+                print(f"[GAM][WARN] filter_top column '{col}' not found. Filter is disabled.")
         
-        # 利用可能な列
+        # Available columns
         avail = set(expr_renamed.columns)
         print(f"[GAM] available columns head: {list(list(avail)[:10])}")
         
         # ---------------------------------
-        # ループ実行
+        # Run loop
         # ---------------------------------
         print("[GAM] analyzing triplets ...")
         rows = []
@@ -4515,7 +4515,7 @@ def run_gam_on_consensus_triplets(
         for idx, r in trp.iterrows():
             X, Y, Z = str(r["X"]), str(r["Y"]), str(r["Z"])
 
-            # 必要カラムが揃っているか？
+            # Check if required columns are present
             if not {X, Y, Z}.issubset(avail | {"tau"}):
                 print(f"[GAM][SKIP] missing columns for {X}->{Y}->{Z}")
                 continue
@@ -4540,39 +4540,39 @@ def run_gam_on_consensus_triplets(
                 continue
         
         # ---------------------------------
-        # DataFrame 化
+        # Convert to DataFrame
         # ---------------------------------
         out = pd.DataFrame(rows)
         print(f"[GAM] total analyzed triplets = {len(out)}")
         
-        # サマリー統計
+        # Summary statistics
         if len(out) > 0:
             n_undetermined = (out["mediated"] == -1).sum()
             n_mediated = (out["mediated"] == 1).sum()
             n_converged = (out["converged"] == 1).sum()
-            print(f"[GAM] 判定不能: {n_undetermined}")
-            print(f"[GAM] 媒介あり: {n_mediated}")
-            print(f"[GAM] 収束あり: {n_converged}")
+            print(f"[GAM] Undetermined: {n_undetermined}")
+            print(f"[GAM] Mediated: {n_mediated}")
+            print(f"[GAM] Converged: {n_converged}")
         
         # ---------------------------------
-        # CSV 出力（絶対パスのみ）
+        # CSV output (absolute path only)
         # ---------------------------------
         if out_csv:
             try:
-                # 絶対パスであることを確認
+                # Ensure it is an absolute path
                 out_csv_path = os.path.abspath(out_csv)
                 print(f"[GAM] Saving CSV to: {out_csv_path}")
                 
-                # Calculate ディレクトリ作成
+                # Create directory
                 out_dir = os.path.dirname(out_csv_path)
                 if out_dir:
                     os.makedirs(out_dir, exist_ok=True)
                     print(f"[GAM] Directory ensured: {out_dir}")
                 
-                # CSVsave
+                # Save CSV
                 out.to_csv(out_csv_path, index=False)
                 
-                # save確認
+                # Verify save
                 if os.path.exists(out_csv_path):
                     file_size = os.path.getsize(out_csv_path)
                     print(f"[GAM]   CSV successfully saved")
@@ -4585,7 +4585,7 @@ def run_gam_on_consensus_triplets(
                 traceback.print_exc()
         
         # ---------------------------------
-        # GAM triplet方向精度サマリ（mediated / converged 別）
+        # GAM triplet direction precision summary (separately for mediated / converged)
         # ---------------------------------
         try:
             if (work_dir is not None) and (len(out) > 0):
@@ -4593,7 +4593,7 @@ def run_gam_on_consensus_triplets(
                 rep_dir.mkdir(parents=True, exist_ok=True)
                 
                 def _ratio_counts_local(df, col):
-                    """列 col の True 率とカウント（列が無ければゼロ扱い）"""
+                    """True ratio and counts for column col (treat as zero if column is missing)"""
                     if (df is None) or (len(df) == 0):
                         return 0.0, 0, 0
                     if col not in df.columns:
@@ -4625,7 +4625,7 @@ def run_gam_on_consensus_triplets(
                         "mode": "mediated",
                         "n_triplets": int(len(df_med)),
                         
-                        # mediated では XY/YX, YZ/ZY をevaluate
+                        # For mediated, evaluate XY/YX and YZ/ZY
                         "XY_true_ratio": round(r_xy, 6),
                         "XY_true_count": t_xy,
                         "XY_total": n_xy,
@@ -4644,7 +4644,7 @@ def run_gam_on_consensus_triplets(
                         "precision_YZ_over_ZY_ratio": round(prec_yz_over_zy_ratio, 6),
                         "precision_YZ_over_ZY_count": round(prec_yz_over_zy_count, 6),
                         
-                        # converged 用の XZ/ZX は意味がないので空欄にしておく
+                        # For converged, XZ/ZX has no meaning, so leave as None
                         "XZ_true_ratio": None,
                         "XZ_true_count": None,
                         "XZ_total": None,
@@ -4657,7 +4657,7 @@ def run_gam_on_consensus_triplets(
                 
                 # ----- converged: X→Z / Z→X, Y→Z / Z→Y -----
                 if len(df_con) > 0:
-                    # converged 用に XZ/ZX を使う（Note:  scrna 側で RegNetwork_XZ/ZX をaddしておくこと）
+                    # Use XZ/ZX for converged (Note: RegNetwork_XZ/ZX should be added on the scrna side)
                     r_xz, t_xz, n_xz = _ratio_counts_local(df_con, "RegNetwork_XZ")
                     r_zx, t_zx, n_zx = _ratio_counts_local(df_con, "RegNetwork_ZX")
                     r_yz_c, t_yz_c, n_yz_c = _ratio_counts_local(df_con, "RegNetwork_YZ")
@@ -4673,7 +4673,7 @@ def run_gam_on_consensus_triplets(
                         "mode": "converged",
                         "n_triplets": int(len(df_con)),
                         
-                        # converged では XZ/ZX, YZ/ZY をevaluate
+                        # For converged, evaluate XZ/ZX and YZ/ZY
                         "XZ_true_ratio": round(r_xz, 6),
                         "XZ_true_count": t_xz,
                         "XZ_total": n_xz,
@@ -4692,7 +4692,7 @@ def run_gam_on_consensus_triplets(
                         "precision_YZ_over_ZY_ratio": round(prec_yz_over_zy_ratio_c, 6),
                         "precision_YZ_over_ZY_count": round(prec_yz_over_zy_count_c, 6),
                         
-                        # mediated 用の XY/YX は意味がないので空欄にしておく
+                        # XY/YX for mediated are not meaningful here, so leave them blank
                         "XY_true_ratio": None,
                         "XY_true_count": None,
                         "XY_total": None,
@@ -4721,10 +4721,10 @@ def run_gam_on_consensus_triplets(
         
         
         # ---------------------------------
-        # GAM tripletの overlay generate
+        # Generate overlays for GAM triplets
         # ---------------------------------
         try:
-            # 必要なInfoが無ければスキップ
+            # Skip if required info is missing
             if (work_dir is None) or (img is None) or (patch_width is None):
                 print("[GAM] overlay generation skipped (work_dir/img/patch_width not provided)")
             else:
@@ -4740,16 +4740,16 @@ def run_gam_on_consensus_triplets(
                 print(f"[GAM]   mediated  → {med_dir}")
                 print(f"[GAM]   converged → {con_dir}")
                 
-                # 背景色（3色マルチカラー）は既存と同じ
+                # Background colors (3-color multicolor), same as existing
                 color_seq = [
-                    (0.05, 0.10, 0.95),  # 赤 (BGR)
-                    (0.10, 0.95, 0.10),  # 緑
-                    (0.95, 0.10, 0.05),  # 青
+                    (0.05, 0.10, 0.95),  # Red (BGR)
+                    (0.10, 0.95, 0.10),  # Green
+                    (0.95, 0.10, 0.05),  # Blue
                 ]
                 
                 # expr: tau + x,y + gene_*
                 #
-                # 冒頭にあるので、再作成不要
+                # Already handled at the beginning; no need to recompute
                 #expr = ensure_tau_from_df_expr(
                 #    df_expr,
                 #    gene_prefix=gene_prefix,
@@ -4768,11 +4768,11 @@ def run_gam_on_consensus_triplets(
                     mediated  = int(r.get("mediated", 0))
                     converged = int(r.get("converged", 0))
                     
-                    # 両方 0 のものは overlay を作らない
+                    # Do not generate overlays when both are 0
                     if mediated == 0 and converged == 0:
                         continue
                     
-                    # 必要な gene_列が揃っているか確認
+                    # Check that required gene_ columns are available
                     colX = f"{gene_prefix}{X}"
                     colY = f"{gene_prefix}{Y}"
                     colZ = f"{gene_prefix}{Z}"
@@ -4790,7 +4790,7 @@ def run_gam_on_consensus_triplets(
                         "gene_Z": expr[colZ].to_numpy(),
                     })
                     
-                    # Qhull 対策（点が少なすぎると render が落ちることがある）
+                    # Qhull protection (render may fail if there are too few points)
                     xy = df_trip_overlay[["x", "y"]].to_numpy()
                     mask_finite = np.isfinite(xy).all(axis=1)
                     xy = xy[mask_finite]
@@ -4802,7 +4802,7 @@ def run_gam_on_consensus_triplets(
                         print(f"[GAM][INFO] Too few unique points for {X}->{Y}->{Z}, skip overlay.")
                         continue
                     
-                    # 出力先と方向Info
+                    # Output path and mode info
                     if mediated == 1 and converged == 0:
                         out_png = med_dir / f"{X}_{Y}_{Z}.png"
                         bundle_mode = "mediated"
@@ -4810,7 +4810,7 @@ def run_gam_on_consensus_triplets(
                         out_png = con_dir / f"{X}_{Y}_{Z}.png"
                         bundle_mode = "converged"
                     else:
-                        # 念のため：両方1のケースはgenerateしない
+                        # Just in case: do not generate when both are 1
                         continue
                     
                     dir_XY = r.get("dir_XY_consensus", r.get("dir_XY", "neutral"))
@@ -4830,7 +4830,7 @@ def run_gam_on_consensus_triplets(
                     }
                     
                     try:
-                        # 背景マルチカラーIHC（既存関数を再利用）
+                        # Background multicolor IHC (reuse existing function)
                         trip_img = multicolor_ihc(
                             img,
                             expr,
@@ -4866,11 +4866,11 @@ def run_gam_on_consensus_triplets(
                 
                 
                 # ---------------------------------
-                # NULL triplet の overlay generate（real と同じ df_expr/expr を使用）
+                # Generate overlays for NULL triplets (use the same df_expr/expr as real)
                 # ---------------------------------
-                # モードごとに real 本数に合わせて null をサンプリングする
+                # For each mode, sample null triplets to match the number of real triplets
                 
-                # real triplets をモード別にaggregate
+                # Aggregate real triplets by mode
                 real_med_triplets = []
                 real_con_triplets = []
                 for _, r in out.iterrows():
@@ -4884,7 +4884,7 @@ def run_gam_on_consensus_triplets(
                         real_med_triplets.append((X, Y, Z))
                     elif converged_flag and not mediated_flag:
                         real_con_triplets.append((X, Y, Z))
-                    # 両方0または両方1は null の比較対象にはしない
+                    # Cases with both 0 or both 1 are not used as null comparison targets
                 
                 n_real_med = len(real_med_triplets)
                 n_real_con = len(real_con_triplets)
@@ -4906,7 +4906,7 @@ def run_gam_on_consensus_triplets(
                     print(f"[GAM-NULL]   mediated  → {null_med_dir}")
                     print(f"[GAM-NULL]   converged → {null_con_dir}")
                     
-                    # gene_pool: expr に存在する gene_prefix 付き列からextract
+                    # gene_pool: extract from columns in expr with the given gene_prefix
                     if gene_prefix is not None and len(gene_prefix) > 0:
                         raw_genes = [
                             col[len(gene_prefix):]
@@ -4914,14 +4914,15 @@ def run_gam_on_consensus_triplets(
                             if col.startswith(gene_prefix)
                         ]
                     else:
-                        # prefix が無いケースはほぼ無い想定だが、一応フォールバック
+                        # In practice, the no-prefix case is rare, but keep a fallback
                         bad_cols = {"x", "y", "tau"}
                         raw_genes = [
                             col for col in expr.columns
                             if col not in bad_cols
                         ]
                     
-                    # 極端に低expression or 低分散なgeneはexclude（path が物理的に描けないものを避ける）
+                    # Exclude genes with extremely low expression or variance
+                    # (avoid genes whose paths cannot be meaningfully drawn)
                     min_nonzero_frac = 0.02
                     min_var = 1e-5
                     gene_pool = []
@@ -4945,13 +4946,13 @@ def run_gam_on_consensus_triplets(
                     if len(gene_pool) < 3:
                         print("[GAM-NULL][WARN] gene_pool too small; skip NULL generation.")
                     else:
-                        # real 側の triplet は null の禁止集合としてまとめておく
+                        # Collect all real triplets as the forbidden set for null sampling
                         real_all_set = set(real_med_triplets) | set(real_con_triplets)
 
                         def _sample_null_triplets(n_target, rng, gene_pool, forbid_set):
                             """
-                            指定した本数 n_target まで、gene_pool から
-                            重複・forbid_set を避けて乱択サンプリング
+                            Randomly sample up to n_target triplets from gene_pool,
+                            avoiding duplicates and any triplets in forbid_set.
                             """
                             null_triplets = []
                             guard = 0
@@ -4968,7 +4969,7 @@ def run_gam_on_consensus_triplets(
                         
                         rng_null = np.random.default_rng(123)
                         
-                        # モードごとに real 本数に合わせて null をサンプリング
+                        # For each mode, sample null triplets to match the number of real ones
                         null_triplets_med = _sample_null_triplets(
                             n_real_med, rng_null, gene_pool, real_all_set
                         )
@@ -4979,12 +4980,12 @@ def run_gam_on_consensus_triplets(
                         print(f"[GAM-NULL] Requested {n_real_med} null (mediated), sampled {len(null_triplets_med)}")
                         print(f"[GAM-NULL] Requested {n_real_con} null (converged), sampled {len(null_triplets_con)}")
                         
-                        n_null_med_total = 0   # 試行数（mediated モード）
-                        n_null_med_ok    = 0   # path あり
-                        n_null_con_total = 0   # 試行数（converged モード）
-                        n_null_con_ok    = 0   # path あり
+                        n_null_med_total = 0   # Number of trials (mediated mode)
+                        n_null_med_ok    = 0   # With valid paths
+                        n_null_con_total = 0   # Number of trials (converged mode)
+                        n_null_con_ok    = 0   # With valid paths
                         
-                        # ---- mediated モード用 NULL ----
+                        # ---- NULL for mediated mode ----
                         for (Xr, Yr, Zr) in null_triplets_med:
                             colX = f"{gene_prefix}{Xr}"
                             colY = f"{gene_prefix}{Yr}"
@@ -5002,7 +5003,7 @@ def run_gam_on_consensus_triplets(
                                 "gene_Z": expr[colZ].to_numpy(),
                             })
                             
-                            # Qhull 対策
+                            # Qhull protection
                             xy = df_trip_null[["x", "y"]].to_numpy()
                             mask_finite = np.isfinite(xy).all(axis=1)
                             xy = xy[mask_finite]
@@ -5055,7 +5056,7 @@ def run_gam_on_consensus_triplets(
                             if ok_med:
                                 n_null_med_ok += 1
                         
-                        # ---- converged モード用 NULL ----
+                        # ---- NULL for converged mode ----
                         for (Xr, Yr, Zr) in null_triplets_con:
                             colX = f"{gene_prefix}{Xr}"
                             colY = f"{gene_prefix}{Yr}"
@@ -5073,7 +5074,7 @@ def run_gam_on_consensus_triplets(
                                 "gene_Z": expr[colZ].to_numpy(),
                             })
                             
-                            # Qhull 対策
+                            # Qhull protection
                             xy = df_trip_null[["x", "y"]].to_numpy()
                             mask_finite = np.isfinite(xy).all(axis=1)
                             xy = xy[mask_finite]
@@ -5136,7 +5137,7 @@ def run_gam_on_consensus_triplets(
                             print(f"[GAM-NULL]   converged : {n_null_con_ok} / {n_null_con_total} "
                                   f"({success_rate_con:.1%})")
                         
-                        # 比較用（real の overlay 本数とのラフな比較）
+                        # Rough comparison with the number of real overlays
                         if n_generated_med > 0 or n_generated_con > 0:
                             print(f"[GAM] Comparison (Real vs NULL):")
                             if n_generated_med > 0 and n_null_med_total > 0:
@@ -5146,7 +5147,7 @@ def run_gam_on_consensus_triplets(
                         
                         
                         # ---------------------------------
-                        # 統計Infoのファイル出力
+                        # Write statistical information to files
                         # ---------------------------------
                         try:
                             #stats_csv_path = overlay_dir / "overlay_statistics.csv"
@@ -5154,14 +5155,14 @@ def run_gam_on_consensus_triplets(
                             stats_csv_path = os.path.join(work_dir, "phi_reports", "overlay_statistics.csv")
                             stats_txt_path = os.path.join(work_dir, "phi_reports", "overlay_statistics.txt")
                             
-                            # Real tripletsの試行数（GAMで判定されたmediated/convergedの総数）
+                            # Number of real triplet attempts (total GAM-determined mediated/converged)
                             n_real_med_attempted = (out["mediated"] == 1).sum()
                             n_real_con_attempted = (out["converged"] == 1).sum()
                             
-                            # CSV形式で出力
+                            # Prepare CSV-style output
                             stats_data = []
                             
-                            # mediated行
+                            # Row for mediated
                             if n_null_med_total > 0:
                                 null_med_success_rate = n_null_med_ok / n_null_med_total
                             else:
@@ -5203,12 +5204,12 @@ def run_gam_on_consensus_triplets(
                                 "null_success_rate": null_con_success_rate
                             })
                             
-                            # DataFrameにconvertしてCSV出力
+                            # Convert to DataFrame and output as CSV
                             df_stats = pd.DataFrame(stats_data)
                             df_stats.to_csv(stats_csv_path, index=False)
                             print(f"[GAM] Statistics saved to CSV: {stats_csv_path}")
                             
-                            # テキスト形式でも出力（人が読みやすい）
+                            # Also output in text format (human-readable)
                             with open(stats_txt_path, 'w') as f:
                                 f.write("=" * 60 + "\n")
                                 f.write("Overlay Generation Statistics\n")

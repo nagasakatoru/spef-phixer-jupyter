@@ -21,7 +21,7 @@ install from source:
 
 ```bash
 git clone https://github.com/nagasakatoru/spef-phixer-jupyter
-cd spef-phixer
+cd spef-phixer-jupyter
 pip install -e .
 ```
 

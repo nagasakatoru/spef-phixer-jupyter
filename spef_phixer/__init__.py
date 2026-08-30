@@ -1,70 +1,81 @@
 """
-SpeF-Phixer: Spatial transcriptomics causal gene triplet analysis
-==================================================================
+SpeF-Phixer: Spatially extended phi-mixing analysis for spatial gene inference
+=============================================================================
 
-A pipeline for discovering causal gene triplets in spatial transcriptomics data
-using φ-mixing analysis and bootstrap consensus estimation.
+SpeF-Phixer is a spatially extended phi-mixing framework for directional
+gene-dependency and gene-triplet inference from spatially resolved expression
+data.
+
+The package supports two input workflows:
+
+1. Direct spatial transcriptomics
+   Measured expression values and spatial coordinates can be supplied directly
+   to the SpeF-Phixer core. Native loaders and analysis utilities are included
+   for 10x Genomics Xenium and Visium HD data. In this workflow, no
+   WSI--scRNA-seq probabilistic expression reconstruction or cell densification
+   is required.
+
+2. WSI-based reconstructed spatial expression
+   Spatial expression profiles reconstructed upstream from pathology-derived
+   cell coordinates and sc/snRNA-seq reference profiles can be supplied to the
+   same SpeF-Phixer inference core.
 
 Main Components
 ---------------
-- scrna.py: Core analysis engine (integrated mapping, bootstrap, GAM, overlay)
-- pipeline.py: High-level pipeline interface with YAML configuration
-- overlay.py: Visualization functions for spatial gene expression patterns
+- scrna.py:
+    Core SpeF-Phixer inference engine, including spatial gene-field
+    construction, directional phi-mixing analysis, bootstrap consensus,
+    GAM-based triplet classification, and spatial visualization utilities.
+- pipeline.py:
+    High-level interface for the WSI-based analysis workflow.
+- io_spatial.py:
+    Platform-agnostic loaders for measured 10x Xenium and Visium HD data.
+- patch_select.py:
+    Proxy cell-type assignment, tumor--immune interface-patch selection,
+    and conversion of measured spatial data to SpeF-Phixer input frames.
+- real_data.py:
+    Direct SpeF-Phixer analysis of measured Xenium or Visium HD expression
+    and coordinates, bypassing upstream WSI--scRNA-seq reconstruction.
+- download_data.py / datasets.yaml:
+    Utilities and dataset definitions for supported public spatial
+    transcriptomics examples.
+- experiment_b.py, experiment_c.py, experiment_d.py:
+    Additional validation and sensitivity analyses for mapping-related
+    uncertainty, spatial/expression perturbations, and spatial-decay kernels.
 
 Basic Usage
 -----------
-```python
-from spef_phixer.pipeline import run_spef_phixer
+WSI-based workflow::
 
-# Run complete pipeline from config
-result = run_spef_phixer("config.yaml")
+    from spef_phixer.pipeline import run_spef_phixer
 
-# Access results
-consensus_triplets = result["triplets"]
-consensus_edges = result["edges"]
-mapped_cells = result["rep_cells"]
-```
+    result = run_spef_phixer("config.yaml")
+    consensus_triplets = result["triplets"]
+    consensus_edges = result["edges"]
 
-Configuration
--------------
-Create a YAML config file with the following structure:
+Direct measured spatial transcriptomics can be analyzed with the command-line
+interface in ``spef_phixer.real_data``. For example::
 
-```yaml
-DATA:
-  df_all_classes: "path/to/annotation.csv"
-  MODEL_DIR: "path/to/model_dir"
-  image_path: "path/to/image.jpg"
-  width: 802
-  height: 802
-  patch_width: 802
-  um_per_pixel: 0.5
+    python -m spef_phixer.real_data \
+        --path /path/to/xenium/outs \
+        --out ./results/xenium_crc \
+        --platform xenium \
+        --top-n 8 \
+        --B 200
 
-BOOTSTRAP:
-  B: 300
-  tau_consensus: 0.60
-  neighbor_topk: 80
+For Visium HD, use ``--platform visium_hd`` and optionally specify the bin
+size, for example ``--bin-um 8``.
 
-OUTPUT:
-  WORK_DIR: "path/to/output"
-```
-
-Output Files
-------------
-- consensus_triplets.csv: High-confidence gene triplets
-- representative_triplets.csv: Top-ranked triplets
-- consensus_edges.csv: Gene-gene regulatory edges
-- overlays/: Spatial visualization images
-
-Notes
------
-- This package uses the original scrna.py implementation
-- Requires modification of scrna.py for Windows compatibility
-  (see README.md for details)
-- Generates spatial overlays when image is provided
+Interpretation
+--------------
+SpeF-Phixer infers spatially contextualized directional dependencies and
+higher-order gene-triplet structures. These should be interpreted as
+hypothesis-generating candidate regulatory relationships rather than as
+experimentally established molecular causality.
 
 Version
 -------
-0.1.0
+1.1.1
 """
 
 from .pipeline import run_spef_phixer
@@ -73,4 +84,4 @@ __all__ = [
     "run_spef_phixer",
 ]
 
-__version__ = "1.0.0"
+__version__ = "1.1.1"

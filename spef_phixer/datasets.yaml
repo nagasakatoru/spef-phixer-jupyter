@@ -1,0 +1,123 @@
+# =============================================================================
+# SpeF-Phixer :: public spatial-transcriptomics dataset registry
+# =============================================================================
+# Used by scripts/download_data.py
+#
+#   python scripts/download_data.py --list
+#   python scripts/download_data.py --dataset xenium_10x_crc --out ./data/public
+#
+# URL PROVENANCE
+# --------------
+# The 10x URLs below were resolved from the official 10x Genomics dataset pages
+# (the sample directory + standard bundle name `<sample>_outs.zip` /
+# `<sample>_binned_outputs.tar.gz`), cross-checked against public download logs.
+# All 10x datasets here are licensed CC BY 4.0. Files are LARGE (multi-GB);
+# the downloader supports resume, so an interrupted transfer continues.
+#
+# You should still accept each provider's terms and confirm the link is live.
+# If a CDN path has changed, open `source_page` and copy the current bundle URL.
+#
+# Per-file fields:
+#   url / dest / sha256 / size / extract / keep_archive / note
+# Per-dataset fields:
+#   platform: xenium | visium_hd | deepspacedb   (used by the adapter)
+# =============================================================================
+
+datasets:
+
+  # ---------------------------------------------------------------------------
+  # 1) 10x Xenium :: Human Colorectal Cancer, Immuno-Oncology panel + add-on
+  #    XOA 2.0.0 | 380 genes | 388,175 cells | CC BY 4.0 | published 2024-05-14
+  # ---------------------------------------------------------------------------
+  xenium_10x_crc:
+    platform: xenium
+    organ: colon
+    condition: colorectal_cancer
+    license: "CC BY 4.0"
+    source_page: "https://www.10xgenomics.com/datasets/ffpe-human-colorectal-cancer-data-with-human-immuno-oncology-profiling-panel-and-custom-add-on-1-standard"
+    description: "10x Xenium Human CRC (Immuno-Oncology 380-gene panel + add-on)."
+    files:
+      - url: "https://cf.10xgenomics.com/samples/xenium/2.0.0/Xenium_V1_Human_Colorectal_Cancer_Addon_FFPE/Xenium_V1_Human_Colorectal_Cancer_Addon_FFPE_outs.zip"
+        dest: "Xenium_CRC_IO_outs.zip"
+        extract: true
+        keep_archive: false
+        note: "outs bundle -> cell_feature_matrix.h5, cells.parquet, transcripts.parquet."
+
+  # ---------------------------------------------------------------------------
+  # 2) 10x Xenium :: Human Colon preview panel -- Cancer add-on (+ control)
+  #    XOA 1.6.0 | ~425 genes | ~585K cells (cancer) | CC BY 4.0
+  #    Includes a matched non-diseased colon section as an internal control.
+  # ---------------------------------------------------------------------------
+  xenium_10x_colon:
+    platform: xenium
+    organ: colon
+    condition: cancer_and_nondiseased
+    license: "CC BY 4.0"
+    source_page: "https://www.10xgenomics.com/datasets/human-colon-preview-data-xenium-human-colon-gene-expression-panel-1-standard"
+    description: "10x Xenium Human Colon panel: cancer add-on + non-diseased control."
+    files:
+      - url: "https://cf.10xgenomics.com/samples/xenium/1.6.0/Xenium_V1_hColon_Cancer_Add_on_FFPE/Xenium_V1_hColon_Cancer_Add_on_FFPE_outs.zip"
+        dest: "Xenium_hColon_Cancer_outs.zip"
+        extract: true
+        keep_archive: false
+        note: "Cancer (stage 2A adenocarcinoma), pre-designed + add-on panel."
+      - url: "https://cf.10xgenomics.com/samples/xenium/1.6.0/Xenium_V1_hColon_Non_diseased_Add_on_FFPE/Xenium_V1_hColon_Non_diseased_Add_on_FFPE_outs.zip"
+        dest: "Xenium_hColon_NonDiseased_outs.zip"
+        extract: true
+        keep_archive: false
+        note: "Matched non-diseased colon control (optional; delete this entry to skip)."
+
+  # ---------------------------------------------------------------------------
+  # 3) 10x Visium HD :: Human Colorectal Cancer (second platform)
+  #    Space Ranger 3.0.0 | 8/16/2 um bins | CC BY 4.0 | published 2024-03-25
+  #    Featured in Oliveira et al., Nature Genetics 2025.
+  # ---------------------------------------------------------------------------
+  visium_hd_10x_crc:
+    platform: visium_hd
+    organ: colon
+    condition: colorectal_cancer
+    license: "CC BY 4.0"
+    source_page: "https://www.10xgenomics.com/datasets/visium-hd-cytassist-gene-expression-libraries-of-human-crc"
+    description: "10x Visium HD Human CRC binned outputs (square_002/008/016um)."
+    files:
+      - url: "https://cf.10xgenomics.com/samples/spatial-exp/3.0.0/Visium_HD_Human_Colon_Cancer/Visium_HD_Human_Colon_Cancer_binned_outputs.tar.gz"
+        dest: "Visium_HD_CRC_binned_outputs.tar.gz"
+        extract: true
+        keep_archive: false
+        note: >
+          Extracts binned_outputs/square_008um/{filtered_feature_bc_matrix.h5,
+          spatial/tissue_positions.parquet}. 8um bin is the default for the adapter.
+      # Optional H&E reference image (large .btf); uncomment if you want it:
+      # - url: "https://cf.10xgenomics.com/samples/spatial-exp/3.0.0/Visium_HD_Human_Colon_Cancer/Visium_HD_Human_Colon_Cancer_tissue_image.btf"
+      #   dest: "Visium_HD_CRC_tissue_image.btf"
+      #   note: "Post-CytAssist H&E image (optional, for visualization only)."
+
+  # ---------------------------------------------------------------------------
+  # 4) Reviewer-requested: DeepSpaceDB colorectal cancer (Kyoto University)
+  #    Interactive Xenium portal (v2.0, 628 Xenium samples). Downloads are
+  #    portal-mediated via the "Export" submenu (raw source files or the
+  #    pipeline-cleaned Zarr stores), so direct URLs are not static.
+  # ---------------------------------------------------------------------------
+  deepspacedb_crc:
+    platform: deepspacedb
+    organ: colon
+    condition: colorectal_cancer
+    license: "see portal / original-source terms"
+    source_page: "https://genomics.virus.kyoto-u.ac.jp/deepspacedb/database"
+    description: "DeepSpaceDB colorectal cancer Xenium cases (reviewer-specified)."
+    files:
+      - url: null
+        dest: "case01/"
+        note: >
+          On the DeepSpaceDB 'database' page, filter organ=colon / condition=colorectal
+          cancer, open a CRC case, and use Export -> download raw (or cleaned) Xenium
+          files. Paste that case's direct link here (or drop the files into case01/).
+      - url: null
+        dest: "case02/"
+        note: "CRC case #2 (Export submenu)."
+      - url: null
+        dest: "case03/"
+        note: "CRC case #3 (Export submenu)."
+      - url: null
+        dest: "case04/"
+        note: "CRC case #4 (Export submenu)."

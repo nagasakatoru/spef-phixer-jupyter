@@ -7,10 +7,13 @@ long_description = readme_file.read_text(encoding="utf-8") if readme_file.exists
 
 setup(
     name="spef-phixer",
-    version="1.0.0",
-    author="Toru Nagasaka", 
+    version="1.1.1",
+    author="Toru Nagasaka",
     author_email="toru-ngy@umin.ac.jp",
-    description="Spatially-extended Flow Phixer (SpeF-Phixer) pipeline for causal gene inference",
+    description=(
+        "Spatially-extended Flow Phixer (SpeF-Phixer) for spatially resolved "
+        "directional gene-dependency inference"
+    ),
     long_description=long_description,
     long_description_content_type="text/markdown",
     license="CC BY-NC 4.0",
@@ -41,6 +44,7 @@ setup(
         "opencv-python-headless>=4.7.0",
         "Pillow>=9.5",
         "pyarrow>=14.0",
+        "h5py>=3.8",
         "ipykernel>=6.25",
     ],
     python_requires=">=3.8",

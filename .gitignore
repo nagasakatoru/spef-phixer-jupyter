@@ -48,3 +48,6 @@ test_*.py
 
 # network database
 !data/database/**
+
+# transcriptome data
+data/public/

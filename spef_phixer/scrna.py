@@ -58,7 +58,30 @@ Main Functions
 - run_gam_on_consensus_triplets(): GAM analysis on consensus triplets
 - render_bundle_overlay(): Generate spatial overlay visualizations
 
-Version: 1.0.0
+Version: 1.1.1
+
+Changelog
+---------
+1.1.1 : Bugfix -- guard divide-by-zero in the bootstrap/DB-backing summary
+        prints (consensus-edge %, DB-backed %, consensus-triplet %, and the
+        DB-backing line) when a run yields zero consensus edges/triplets. This
+        occurs for heavily degraded inputs (e.g. the experiment-D 'onehot'
+        condition) and previously crashed the pipeline. No change to results
+        for non-empty runs. compute_pdr now always emits a row per mode
+        (mediated/converged), zero-filled when a mode has no triplets, so
+        aggregated PDR columns are never missing. Companion module added:
+        experiment_d.
+1.1.0 : Real measured-expression mode for scrna_mapping_bootstrap
+        (precomputed_aug_df / anchor_genes kwargs). When supplied, the
+        scRNA-seq -> WSI probabilistic mapping and cell augmentation are
+        bypassed so the core (fields -> signed phi-mixing -> directed triplets
+        -> bootstrap consensus -> GAM -> PDR) runs directly on public spatial
+        datasets (10x Xenium, 10x Visium HD). The manuscript path is unchanged
+        when these kwargs are omitted. Companion modules: io_spatial,
+        patch_select, real_data. Also adds a selectable spatial-decay kernel
+        for field construction (field_kernel: inverse_square [default] | inverse
+        | exp | gaussian | none) for spatial-kernel sensitivity analysis.
+1.0.0 : Initial public release.
 """
 
 # ===========================
@@ -932,27 +955,39 @@ def render_bundle_overlay(img_path, df_data, triplet, out_png, params=None, use_
         
         # Triplet expansion
         col_X, col_Y, col_Z = triplet
-        
-        # Load image (accepts path, PIL.Image, ndarray, or file-like object)
+
+        # Load image (accepts path, PIL.Image, ndarray, or file-like object).
+        # compute_only mode (PDR without rendering): skip the image entirely and
+        # derive the canvas size from the coordinates / patch_width.
+        _compute_only = bool(PARAM.get("compute_only", False)) or (img_path is None)
         img_obj = None
-        if isinstance(img_path, (str, Path)):
-            img_obj = Image.open(str(img_path)).convert("RGB")
-        elif hasattr(img_path, "read"):  # file-like object
-            img_obj = Image.open(img_path).convert("RGB")
-        elif isinstance(img_path, Image.Image):
-            img_obj = img_path.convert("RGB")
-        elif isinstance(img_path, np.ndarray):
-            if img_path.ndim == 2:
-                img_obj = Image.fromarray(img_path.astype(np.uint8), mode="L").convert("RGB")
-            elif img_path.ndim == 3:
-                img_obj = Image.fromarray(img_path.astype(np.uint8)).convert("RGB")
+        if _compute_only:
+            img = None
+            if patch_width:
+                W = H = int(np.ceil(patch_width))
             else:
-                raise ValueError("Unsupported ndarray shape for image.")
+                _xx = pd.to_numeric(df_data["x"], errors="coerce").to_numpy()
+                _yy = pd.to_numeric(df_data["y"], errors="coerce").to_numpy()
+                W = int(np.ceil(np.nanmax(_xx))) + 1 if np.isfinite(np.nanmax(_xx)) else 1
+                H = int(np.ceil(np.nanmax(_yy))) + 1 if np.isfinite(np.nanmax(_yy)) else 1
         else:
-            raise ValueError("img_path must be a path, file-like object, PIL.Image, or ndarray.")
-        
-        img = img_obj
-        W, H = img.size
+            if isinstance(img_path, (str, Path)):
+                img_obj = Image.open(str(img_path)).convert("RGB")
+            elif hasattr(img_path, "read"):  # file-like object
+                img_obj = Image.open(img_path).convert("RGB")
+            elif isinstance(img_path, Image.Image):
+                img_obj = img_path.convert("RGB")
+            elif isinstance(img_path, np.ndarray):
+                if img_path.ndim == 2:
+                    img_obj = Image.fromarray(img_path.astype(np.uint8), mode="L").convert("RGB")
+                elif img_path.ndim == 3:
+                    img_obj = Image.fromarray(img_path.astype(np.uint8)).convert("RGB")
+                else:
+                    raise ValueError("Unsupported ndarray shape for image.")
+            else:
+                raise ValueError("img_path must be a path, file-like object, PIL.Image, or ndarray.")
+            img = img_obj
+            W, H = img.size
         
         # Validate that required columns exist
         required_cols = ['x', 'y', col_X, col_Y, col_Z]
@@ -1285,6 +1320,13 @@ def render_bundle_overlay(img_path, df_data, triplet, out_png, params=None, use_
                 seeds_idx = np.array([], dtype=int)
             paths_idx = []
         
+        # =========================================
+        # compute_only (PDR): paths were found above (else we already returned
+        # False), so this triplet "draws" a non-empty bundle. Skip all rendering.
+        # =========================================
+        if _compute_only:
+            return True
+
         # =========================================
         # VECTOR FIELD (optional)
         # =========================================
@@ -1959,7 +2001,34 @@ def _worker_triplet_eval(args):
 # =========================
 
 
-def _precompute_fields_for_markers(df_aug, markers, field_k=50, field_radius=None):
+def _kernel_weights(dist, kernel="inverse_square", param=None, eps=1e-6):
+    """
+    Distance-decay weights w(d) for spatial gene-field construction.
+
+    kernel : 'inverse_square' (default; w = 1/(d^2+eps)), 'inverse' (1/(d+eps)),
+             'exp' (exp(-d/lambda)), 'gaussian' (exp(-d^2/(2 sigma^2))),
+             'none' (no spatial aggregation; handled by the caller).
+    param  : decay length lambda (exp) or sigma (gaussian) in microns.
+             Defaults to 20.0 um when None.
+    """
+    dist = np.asarray(dist, dtype=float)
+    if kernel == "inverse_square":
+        return 1.0 / (dist**2 + eps)
+    if kernel == "inverse":
+        return 1.0 / (dist + eps)
+    if kernel == "exp":
+        lam = 20.0 if param is None else float(param)
+        return np.exp(-dist / lam)
+    if kernel == "gaussian":
+        sig = 20.0 if param is None else float(param)
+        return np.exp(-(dist**2) / (2.0 * sig * sig))
+    if kernel == "none":
+        return np.zeros_like(dist)
+    raise ValueError("unknown field kernel: %r" % kernel)
+
+
+def _precompute_fields_for_markers(df_aug, markers, field_k=50, field_radius=None,
+                                   kernel="inverse_square", kernel_param=None):
     """
     Pre-compute inverse-square fields for each marker in a single batch.
     Returns: dict gene -> np.ndarray.
@@ -1991,6 +2060,13 @@ def _precompute_fields_for_markers(df_aug, markers, field_k=50, field_radius=Non
         print("[ERROR] No valid markers found in df_aug!")
         return fields
     
+    if kernel == "none":
+        # no spatial aggregation: g'_i = g_i (own expression)
+        for g in valid_markers:
+            fields[g] = df_aug[f"gene_{g}"].to_numpy(dtype=float).copy()
+        print(f"[DEBUG] Field precomputation (kernel=none) done for {len(fields)} markers.")
+        return fields
+
     if field_radius is not None:
         nb_lists = tree.query_ball_point(xy, r=field_radius)
         for g in valid_markers:
@@ -2001,8 +2077,9 @@ def _precompute_fields_for_markers(df_aug, markers, field_k=50, field_radius=Non
                     nb.remove(i)
                 if not nb:
                     continue
-                dis2 = np.sum((xy[nb]-xy[i])**2, axis=1) + 1e-6
-                out[i] = np.sum(vals[nb]/dis2)
+                dist = np.sqrt(np.sum((xy[nb]-xy[i])**2, axis=1))
+                w = _kernel_weights(dist, kernel, kernel_param)
+                out[i] = np.sum(vals[nb]*w)
             fields[g] = out
     else:
         k = min(field_k+1, n)
@@ -2012,12 +2089,12 @@ def _precompute_fields_for_markers(df_aug, markers, field_k=50, field_radius=Non
             out = np.zeros(n, dtype=float)
             for i in range(n):
                 nei = idx[i]
-                dis2 = d[i]**2 + 1e-6
                 m = (nei != i)
-                nei = nei[m]; dis2 = dis2[m]
+                nei = nei[m]; dd = d[i][m]
                 if len(nei) == 0:
                     continue
-                out[i] = np.sum(vals[nei]/dis2)
+                w = _kernel_weights(dd, kernel, kernel_param)
+                out[i] = np.sum(vals[nei]*w)
             fields[g] = out
     
     print(f"[DEBUG] Field precomputation completed. Computed: {len(fields)} markers. elapsed={time.time()-t0:.2f}s")
@@ -3058,9 +3135,27 @@ def scrna_mapping_bootstrap(
     # ===== Added: parameters for overlay =====
     max_overlays_total=500,
     max_overlays_per_anchor=50,
+    # ===== Added: real-measured-expression bypass (Xenium / Visium HD) =====
+    precomputed_aug_df=None,   # if given, use this as df_aug directly and skip
+                               # scRNA profile mapping + cell augmentation
+    anchor_genes=None,         # explicit anchor list (real data has no MODEL_DIR)
+    # ===== Added: spatial-decay kernel for field construction (experiment C) =====
+    field_kernel="inverse_square",   # 'inverse_square'|'inverse'|'exp'|'gaussian'|'none'
+    field_kernel_param=None,         # lambda (exp) or sigma (gaussian) in microns
     ):
     """
-    Parallelized bootstrap: Execute B bootstrap iterations in parallel
+    Parallelized bootstrap: Execute B bootstrap iterations in parallel.
+
+    Real-data mode
+    --------------
+    When `precomputed_aug_df` is provided (a DataFrame with columns
+    x, y, pred, prob, gene_<SYMBOL>, ... carrying REAL measured expression on
+    REAL coordinates), the scRNA-seq -> cell probabilistic mapping and the
+    local-duplication augmentation are BYPASSED: the frame is used as df_aug
+    directly. All downstream stages (inverse-square fields, neighbourhood
+    screening, signed phi-mixing, bootstrap consensus, GAM, PDR) are identical
+    to the manuscript path. When `precomputed_aug_df` is None the behaviour is
+    unchanged.
     """
     # ===== Save parameters with aliases (safety measure) =====
     n_bootstrap = B  # ← Save first
@@ -3141,8 +3236,14 @@ def scrna_mapping_bootstrap(
     def _rng(seed): return np.random.RandomState(int(seed))
     
     rng = _rng(seed_master)
-    mean_df, std_df = _load_profiles(MODEL_DIR)
-    all_genes_profiles = mean_df.columns.tolist()
+    if precomputed_aug_df is None:
+        mean_df, std_df = _load_profiles(MODEL_DIR)
+        all_genes_profiles = mean_df.columns.tolist()
+    else:
+        # real-data mode: gene universe comes from the gene_* columns
+        mean_df = std_df = None
+        all_genes_profiles = [c[len("gene_"):] for c in precomputed_aug_df.columns
+                              if c.startswith("gene_")]
     
     _record_stat(1, "Initial profiles", n_genes=len(all_genes_profiles), 
         n_pairs=len(all_genes_profiles)*(len(all_genes_profiles)-1)//2)
@@ -3191,21 +3292,25 @@ def scrna_mapping_bootstrap(
         n_pairs=len(all_markers)*(len(all_markers)-1)//2,
         notes=f"Removed {removed} cells")
     
-    # ===== Augment cells =====
-    print(f"[INFO] Augmenting cells with scale_ratio={scale_ratio}...")
-    df_aug = augment_cells_by_local_duplication(
-        df_all_classes, width, height, 
-        Lev=Lev, 
-        MODEL_DIR=MODEL_DIR,
-        all_markers=all_markers,
-        scale_ratio=scale_ratio,
-        jitter_px=jitter_px,
-        include_original=include_original,
-        power_scale=power_scale,
-        seed=seed_master
-    )
-    
-    print(f"[INFO] Augmented: {len(df_all_classes)} -> {len(df_aug)} cells")
+    # ===== Augment cells (skipped in real-data mode) =====
+    if precomputed_aug_df is not None:
+        df_aug = precomputed_aug_df.reset_index(drop=True).copy()
+        print(f"[INFO] Real-data mode: using precomputed expression "
+              f"({len(df_aug)} nodes), augmentation bypassed.")
+    else:
+        print(f"[INFO] Augmenting cells with scale_ratio={scale_ratio}...")
+        df_aug = augment_cells_by_local_duplication(
+            df_all_classes, width, height, 
+            Lev=Lev, 
+            MODEL_DIR=MODEL_DIR,
+            all_markers=all_markers,
+            scale_ratio=scale_ratio,
+            jitter_px=jitter_px,
+            include_original=include_original,
+            power_scale=power_scale,
+            seed=seed_master
+        )
+        print(f"[INFO] Augmented: {len(df_all_classes)} -> {len(df_aug)} cells")
     
     _record_stat(5, "After cell augmentation", n_genes=len(all_markers),
         n_cells=len(df_aug),
@@ -3242,16 +3347,26 @@ def scrna_mapping_bootstrap(
     
     # ===== Precompute inverse-square fields =====
     try:
-        print(f"[INFO] Precomputing inverse-square fields for {len(all_markers)} markers...")
+        print(f"[INFO] Precomputing spatial fields (kernel={field_kernel}) "
+              f"for {len(all_markers)} markers...")
         fields = _precompute_fields_for_markers(df_aug, all_markers, 
                                                  field_k=field_k_eff, 
-                                                 field_radius=field_radius)
+                                                 field_radius=field_radius,
+                                                 kernel=field_kernel,
+                                                 kernel_param=field_kernel_param)
     except Exception as e:
         print(f"[ERROR] field computation failed: {e}")
         raise
     
     # ===== Determine anchor genes (same as Stable version) =====
-    if use_anchor_panel:
+    if anchor_genes is not None:
+        # explicit anchors (real-data mode has no MODEL_DIR panel)
+        anchors = [g for g in anchor_genes if g in all_markers]
+        print(f"[INFO] Using {len(anchors)} explicit anchor genes "
+              f"({len(anchor_genes)} requested).")
+        if len(anchors) < 1:
+            anchors = list(all_markers)
+    elif use_anchor_panel:
         anchors_raw = _load_anchor_genes_from_model_dir(MODEL_DIR)
         if anchors_raw is None:
             anchors = list(all_markers)
@@ -3597,7 +3712,8 @@ def scrna_mapping_bootstrap(
     print(f"       Y->Z: {t_yz_c}/{n_consensus} ({r_yz_c*100:.1f}%)")
     print(f"       Z->Y: {t_zy_c}/{n_consensus} ({r_zy_c*100:.1f}%)")
     print(f"       Precision (Y->Z vs Z->Y): {precision_yz_zy_count_c:.4f}")
-    print(f"       Either direction: {n_backed}/{n_consensus} ({n_backed/n_consensus*100:.1f}%)")
+    _pct_backed = (n_backed / n_consensus * 100.0) if n_consensus else 0.0
+    print(f"       Either direction: {n_backed}/{n_consensus} ({_pct_backed:.1f}%)")
     print(f"[DONE] Consensus edges (tau={tau_consensus}): {n_consensus}")
 
     # ===== Consensus triplet aggregation =====
@@ -4065,15 +4181,20 @@ def scrna_mapping_bootstrap(
     print(f"Consensus threshold (tau):  {tau_consensus:.2f} ({tau_consensus*100:.0f}%)")
     print(f"")
     print(f"Edge Statistics:")
-    print(f"  - Total unique edges:     {len(df_support)}")
-    print(f"  - Consensus edges:        {n_consensus} ({n_consensus/len(df_support)*100:.1f}%)")
-    print(f"  - DB-backed edges:        {n_backed} ({n_backed/n_consensus*100:.1f}%)")
-    print(f"  - High confidence (pi>=0.8): {len(df_support[df_support['pi'] >= 0.8])}")
-    print(f"  - Medium confidence (0.7<=pi<0.8): {len(df_support[(df_support['pi'] >= 0.7) & (df_support['pi'] < 0.8)])}")
+    _n_support = len(df_support)
+    _cons_edge_pct = (n_consensus / _n_support * 100.0) if _n_support else 0.0
+    _db_backed_pct = (n_backed / n_consensus * 100.0) if n_consensus else 0.0
+    print(f"  - Total unique edges:     {_n_support}")
+    print(f"  - Consensus edges:        {n_consensus} ({_cons_edge_pct:.1f}%)")
+    print(f"  - DB-backed edges:        {n_backed} ({_db_backed_pct:.1f}%)")
+    print(f"  - High confidence (pi>=0.8): {len(df_support[df_support['pi'] >= 0.8]) if _n_support else 0}")
+    print(f"  - Medium confidence (0.7<=pi<0.8): {len(df_support[(df_support['pi'] >= 0.7) & (df_support['pi'] < 0.8)]) if _n_support else 0}")
     print(f"")
     print(f"Triplet Statistics:")
-    print(f"  - Total unique triplets:  {len(triplet_counts)}")
-    print(f"  - Consensus triplets:     {len(df_consensus_triplets)} ({len(df_consensus_triplets)/len(triplet_counts)*100:.1f}%)")
+    _n_trip_all = len(triplet_counts)
+    _cons_trip_pct = (len(df_consensus_triplets) / _n_trip_all * 100.0) if _n_trip_all else 0.0
+    print(f"  - Total unique triplets:  {_n_trip_all}")
+    print(f"  - Consensus triplets:     {len(df_consensus_triplets)} ({_cons_trip_pct:.1f}%)")
     print(f"")
     print(f"Convergence:")
     if len(df_convergence) > 0:

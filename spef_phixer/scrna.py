@@ -58,10 +58,15 @@ Main Functions
 - run_gam_on_consensus_triplets(): GAM analysis on consensus triplets
 - render_bundle_overlay(): Generate spatial overlay visualizations
 
-Version: 1.1.8
+Version: 1.1.9
 
 Changelog
 ---------
+1.1.9 : Comment fix only, no behaviour change: color_X and color_Z were labelled
+        Red and Blue the wrong way round -- the RGB triples are blue and red
+        respectively -- and the path colours now name which edge they belong to
+        (X->Y red, Y->Z blue) along with their differing alphas, which is why
+        Y->Z reads darker in an overlay.
 1.1.8 : H&E overlays draw streamlines again. he_overlay passed
         stream_enable=False, overriding the PARAM default of True, so the X->Y
         and Y->Z field flow was missing from every overlay it produced; the
@@ -444,8 +449,8 @@ DEFAULT_PARAMS = {
     #"color_YZ": (0.95, 0.25, 0.25, 0.95),        # Red
     #"color_XY": (0.95, 0.25, 0.25, 0.95),        # Red
     #"color_YZ": (0.15, 0.5, 0.95, 0.95),        # Blue
-    "color_XY": (0.95, 0.25, 0.25, 0.25),  # Red with transparency
-    "color_YZ": (0.15, 0.5, 0.95, 0.40),   # Blue with transparency
+    "color_XY": (0.95, 0.25, 0.25, 0.25),  # X->Y: red, alpha 0.25
+    "color_YZ": (0.15, 0.5, 0.95, 0.40),   # Y->Z: blue, alpha 0.40 (reads darker)
     "alpha": 0.7,  # Default transparency (ignored when RGBA is given explicitly)
     "width_by_density": True,
     "density_sigma_render": 3.0,
@@ -455,9 +460,9 @@ DEFAULT_PARAMS = {
     #"color_X": (0.95, 0.10, 0.95),  # Magenta
     #"color_Y": (0.95, 0.95, 0.10),  # Yellow
     #"color_Z": (0.10, 0.75, 0.95),  # Cyan
-    "color_X": (0.05, 0.10, 0.95),  # Red
+    "color_X": (0.05, 0.10, 0.95),  # Blue
     "color_Y": (0.10, 0.95, 0.10),  # Green
-    "color_Z": (0.95, 0.10, 0.05),  # Blue
+    "color_Z": (0.95, 0.10, 0.05),  # Red
     "expression_alpha": 0.85,       # Increased opacity (0.35 → 0.65 → 0.85)
     "expression_normalize_factor": 1.0,  # Newly added: Previously 2.0 → 1.5 → 1.0
     "expression_contrast_power": 0.8,    # Newly added: 0.8 gives slightly higher brightness

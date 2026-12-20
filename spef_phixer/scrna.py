@@ -58,10 +58,14 @@ Main Functions
 - run_gam_on_consensus_triplets(): GAM analysis on consensus triplets
 - render_bundle_overlay(): Generate spatial overlay visualizations
 
-Version: 1.1.6
+Version: 1.1.7
 
 Changelog
 ---------
+1.1.7 : selected_patches.csv carries a menv column under --select cohort, so the
+        cohort's composition can be read without opening menv_of_patch.json
+        beside it. The column is absent under --select interface, where there is
+        no microenvironment to report. No change to results.
 1.1.6 : Microenvironment-stratified patch cohorts, for handing a varied cohort
         to a cross-patch model (dcg.py) rather than many copies of the same
         kind of place. New companion module: patch_cohort, which labels every

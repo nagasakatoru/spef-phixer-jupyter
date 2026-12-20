@@ -7,7 +7,7 @@ long_description = readme_file.read_text(encoding="utf-8") if readme_file.exists
 
 setup(
     name="spef-phixer",
-    version="1.1.6",
+    version="1.1.7",
     author="Toru Nagasaka",
     author_email="toru-ngy@umin.ac.jp",
     description=(

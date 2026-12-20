@@ -1,4 +1,4 @@
-# SpeF-Phixer v1.1.6
+# SpeF-Phixer v1.1.7
 
 **Spatially-extended Flow Phixer (SpeF-Phixer)** is a framework for spatially resolved directional gene-dependency and gene-triplet inference based on φ-mixing.
 
@@ -166,6 +166,10 @@ so the default `--min-nodes 150` means about 6,970 cells/mm²; hepatocytes are 2
 across and only 30-68 fit in a tile, so a parenchymal microenvironment needs
 `--min-nodes` near 60. Every run prints how many tiles each microenvironment would
 yield at 40, 60, 80, 100 and 150, so the threshold can be chosen from the data.
+
+`selected_patches.csv` gains a `menv` column in this mode, so the cohort's makeup
+reads from one table; the column is absent under `--select interface`, where there is
+no microenvironment to report.
 
 The run writes `menv_of_patch.json` next to the patch directories, keyed by the
 directory name — exactly the `patch_id` `dcg.py` derives from `patch_dir.name`. Only
@@ -631,7 +635,7 @@ If you use SpeF-Phixer in your research, please cite the corresponding manuscrip
   title={SpeF-Phixer: Spatially-extended Flow Phixer for spatially resolved directional gene-dependency inference},
   author={Toru Nagasaka},
   year={2026},
-  version={1.1.6},
+  version={1.1.7},
   url={https://github.com/nagasakatoru/spef-phixer-jupyter}
 }
 ```

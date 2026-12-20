@@ -25,7 +25,7 @@ This module only orchestrates; the statistics live in the unchanged core.
 
 from __future__ import annotations
 
-__version__ = "1.1.6"
+__version__ = "1.1.7"
 
 import json
 import os
@@ -406,7 +406,8 @@ def run_dataset(
         print("[real_data] %s: %d interface patches selected"
               % (sd.meta["dataset_id"], len(patches)))
     tiles.to_csv(out / "tiles_composition.csv", index=False)
-    _write_patch_table(patches, out / "selected_patches.csv")
+    _write_patch_table(patches, out / "selected_patches.csv",
+                       menv_of_patch or None)
     dir_name_of: Dict[str, str] = {}
 
     all_triplets = []
@@ -540,7 +541,8 @@ def _pool_pdr(pdr_cat: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def _write_patch_table(patches: List[PatchSpec], path: Path) -> None:
+def _write_patch_table(patches: List[PatchSpec], path: Path,
+                       menv_of_patch: Optional[Dict[str, str]] = None) -> None:
     rows = []
     for p in patches:
         row = {
@@ -549,6 +551,8 @@ def _write_patch_table(patches: List[PatchSpec], path: Path) -> None:
             "n_nodes": p.n_nodes, "tumor_frac": p.tumor_frac,
             "immune_frac": p.immune_frac, "interface_score": p.interface_score,
         }
+        if menv_of_patch is not None:        # present only for --select cohort
+            row["menv"] = menv_of_patch.get(p.patch_id(), "")
         row.update({("frac_%s" % k): v for k, v in p.type_fracs.items()})
         rows.append(row)
     pd.DataFrame(rows).to_csv(path, index=False)

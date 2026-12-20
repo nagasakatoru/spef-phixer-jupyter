@@ -58,10 +58,25 @@ Main Functions
 - run_gam_on_consensus_triplets(): GAM analysis on consensus triplets
 - render_bundle_overlay(): Generate spatial overlay visualizations
 
-Version: 1.1.1
+Version: 1.1.2
 
 Changelog
 ---------
+1.1.2 : Post-Xenium H&E overlays for the measured-expression path. real_data
+        passed img=None into the renderer, so no overlay was ever drawn on
+        real spatial data and multicolor_ihc raised on the missing image; the
+        bundle renderer itself was unchanged, what was absent was a way to
+        crop the H&E for a patch. New companion module: he_overlay, which
+        chains micron -> Xenium pixel -> H&E pixel -> pyramid level ->
+        crop-local pixel via pixel_size (experiment.xenium) and the Xenium
+        Explorer *_imagealignment.csv, then calls render_bundle_overlay with
+        patch_width=None on already-converted coordinates. The alignment CSV
+        does not record its direction, so it is resolved by transforming the
+        whole Xenium field and keeping the reading whose footprint matches the
+        H&E dimensions. Packaging: pyarrow capped below 26 (26 requires
+        numpy>=2.0, contradicting the numpy pin), tifffile added, unused
+        statsmodels/networkx dropped, pygam unpinned from 0.8.0, and
+        python_requires narrowed to >=3.10,<3.13. No change to results.
 1.1.1 : Bugfix -- guard divide-by-zero in the bootstrap/DB-backing summary
         prints (consensus-edge %, DB-backed %, consensus-triplet %, and the
         DB-backing line) when a run yields zero consensus edges/triplets. This

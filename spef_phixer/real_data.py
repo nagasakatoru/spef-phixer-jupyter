@@ -25,7 +25,7 @@ This module only orchestrates; the statistics live in the unchanged core.
 
 from __future__ import annotations
 
-__version__ = "1.1.1"
+__version__ = "1.1.2"
 
 import json
 import os
@@ -55,6 +55,16 @@ except ImportError:  # script mode
         PatchSpec, DEFAULT_PATCH_UM,
     )
 
+
+try:                                   # optional: post-Xenium H&E overlays
+    from . import he_overlay
+except ImportError:                    # script mode
+    try:
+        import he_overlay              # type: ignore
+    except Exception:
+        he_overlay = None              # type: ignore
+except Exception:
+    he_overlay = None                  # type: ignore
 
 # CRC anchors present across the 10x colon/CRC panels (missing ones auto-dropped
 # inside the core against the genes actually present in each dataset).
@@ -303,6 +313,12 @@ def run_dataset(
     pdr_max_per_mode: int = 300,
     resume: bool = False,
     dataset_id: Optional[str] = None,
+    he_image: Optional[os.PathLike] = None,
+    he_alignment: Optional[os.PathLike] = None,
+    he_direction: str = "auto",
+    he_level: int = 0,
+    he_top: int = 12,
+    he_pad_um: float = 0.0,
 ) -> Dict[str, object]:
     """
     Select interface patches for one dataset and run the core on each.
@@ -356,6 +372,21 @@ def run_dataset(
         except Exception as e:
             print("[real_data][patch][ERROR] %s -> %s" % (p.patch_id(), e))
             continue
+        if he_image and he_alignment:
+            if he_overlay is None:
+                print("[real_data][he_overlay][WARN] module unavailable; skipping")
+            else:
+                try:
+                    he_overlay.overlay_patch_results(
+                        xenium_dir=raw_dir, he_image=he_image,
+                        alignment=he_alignment, result_dir=wdir,
+                        bbox_um=(p.x0, p.x1, p.y0, p.y1),
+                        top=he_top, level=he_level,
+                        direction=he_direction, pad_um=he_pad_um)
+                except Exception as e:
+                    print("[real_data][he_overlay][WARN] %s -> %s"
+                          % (p.patch_id(), e))
+
         trip = res.get("triplets")
         if trip is not None and len(trip) > 0:
             t = trip.copy()
@@ -469,6 +500,17 @@ def _main(argv=None) -> int:
     p.add_argument("--resume", action="store_true",
                    help="skip patches already computed; compute only missing ones, then aggregate all")
     p.add_argument("--dataset-id", default=None)
+    p.add_argument("--he-image", default=None,
+                   help="post-Xenium H&E OME-TIFF; enables H&E overlays")
+    p.add_argument("--he-alignment", default=None,
+                   help="the *_imagealignment.csv that goes with --he-image")
+    p.add_argument("--he-direction", choices=["auto", "he2xen", "xen2he"],
+                   default="auto", help="how to read the alignment matrix")
+    p.add_argument("--he-level", type=int, default=0,
+                   help="H&E pyramid level (0 = full resolution)")
+    p.add_argument("--he-top", type=int, default=12, help="overlays per patch")
+    p.add_argument("--he-pad-um", type=float, default=0.0,
+                   help="margin added around the patch before cropping")
     args = p.parse_args(argv)
 
     run_dataset(
@@ -478,6 +520,9 @@ def _main(argv=None) -> int:
         B=args.B, n_jobs=args.n_jobs, run_gam=not args.no_gam,
         pdr=not args.no_pdr, pdr_max_per_mode=args.pdr_max_per_mode,
         resume=args.resume, dataset_id=args.dataset_id,
+        he_image=args.he_image, he_alignment=args.he_alignment,
+        he_direction=args.he_direction, he_level=args.he_level,
+        he_top=args.he_top, he_pad_um=args.he_pad_um,
     )
     return 0
 

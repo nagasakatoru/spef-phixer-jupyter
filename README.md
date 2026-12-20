@@ -53,6 +53,7 @@ spef_phixer/
 ├── io_spatial.py       # Xenium / Visium HD loaders
 ├── patch_select.py     # Spatial region and interface-patch selection
 ├── real_data.py        # Direct measured spatial-transcriptomics analysis
+├── he_overlay.py       # Post-Xenium H&E cropping and path overlays
 ├── download_data.py    # Public dataset downloader
 ├── datasets.yaml       # Public dataset registry
 ├── experiment_b.py     # Mapping-related uncertainty analysis
@@ -128,6 +129,53 @@ python -m spef_phixer.real_data \
   --top-n 8 \
   --B 200
 ```
+
+### Draw triplet paths on the post-Xenium H&E
+
+A Xenium run that was re-stained after imaging ships the brightfield H&E as an
+extra OME-TIFF next to the standard `morphology*.ome.tif` files, together with an
+affine written by Xenium Explorer (`*_imagealignment.csv`). Given both, Experiment A
+crops the H&E for each selected patch and renders the bundle paths on it.
+
+```bash
+python -m spef_phixer.real_data \
+  --path /path/to/xenium/outs \
+  --out ./results/xenium_he \
+  --platform xenium \
+  --he-image     /path/to/xenium/outs/SAMPLExenium.ome.tif \
+  --he-alignment "/path/to/xenium/outs/H&E_SAMPLE_imagealignment.csv" \
+  --he-top 12
+```
+
+`he_overlay.py` also runs on patches that have already been computed, so results
+produced before this step need no rerun:
+
+```bash
+python -m spef_phixer.he_overlay \
+  --xenium-dir /path/to/xenium/outs \
+  --he-image   /path/to/xenium/outs/SAMPLExenium.ome.tif \
+  --alignment  "/path/to/xenium/outs/H&E_SAMPLE_imagealignment.csv" \
+  --result-dir ./results/xenium_he/patch_00_SAMPLE_x006_y013 \
+  --top 12
+```
+
+Node coordinates are Xenium microns while the affine relates H&E pixels to Xenium
+pixels, so the two are chained through `pixel_size` in `experiment.xenium`. The CSV
+does not record which way it maps; `--he-direction auto` (the default) transforms the
+whole Xenium field and keeps the reading whose footprint matches the H&E dimensions.
+Pass `he2xen` or `xen2he` to force it. Each run prints both candidates with their
+implied resolution and fit, and writes `_patch_he.png` — the bare crop — so the
+registration can be checked before reading the overlays.
+
+Reading the H&E needs `tifffile`. Installing the `he` extra adds `zarr`, which lets
+large pyramidal OME-TIFFs be read region-by-region instead of a whole level at a time:
+
+```bash
+pip install -e ".[he]"
+```
+
+Use `--he-level` to render from a coarser pyramid level, and `--he-pad-um` to widen
+the crop around each patch.
 
 ### Run SpeF-Phixer directly on Visium HD
 
@@ -370,11 +418,14 @@ output/example_patch/
 │   ├── representative_triplets.csv
 │   ├── consensus_edges.csv
 │   └── ...
-└── overlays/
-    ├── mediated/
-    │   └── *.png
-    └── converged/
-        └── *.png
+├── overlays/
+│   ├── mediated/
+│   │   └── *.png
+│   └── converged/
+│       └── *.png
+└── overlays_he/
+    ├── _patch_he.png
+    └── *.png
 ```
 
 ### Core output description
@@ -385,6 +436,8 @@ output/example_patch/
 - **GAM outputs**: optional mediated/convergent classification results
 - **PDR outputs**: optional spatial path-drawing results
 - **overlays/**: optional spatial visualization outputs
+- **overlays_he/**: optional bundle paths drawn on the post-Xenium H&E crop,
+  plus `_patch_he.png`, the crop on its own for checking registration
 
 ## Core parameters
 

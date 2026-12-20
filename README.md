@@ -1,4 +1,4 @@
-# SpeF-Phixer v1.1.5
+# SpeF-Phixer v1.1.6
 
 **Spatially-extended Flow Phixer (SpeF-Phixer)** is a framework for spatially resolved directional gene-dependency and gene-triplet inference based on φ-mixing.
 
@@ -53,6 +53,7 @@ spef_phixer/
 ├── io_spatial.py       # Xenium / Visium HD loaders
 ├── patch_select.py     # Spatial region and interface-patch selection
 ├── real_data.py        # Direct measured spatial-transcriptomics analysis
+├── patch_cohort.py     # Microenvironment-stratified patch cohorts
 ├── he_overlay.py       # Post-Xenium H&E cropping and path overlays
 ├── download_data.py    # Public dataset downloader
 ├── datasets.yaml       # Public dataset registry
@@ -128,6 +129,59 @@ python -m spef_phixer.real_data \
   --platform xenium \
   --top-n 8 \
   --B 200
+```
+
+### Microenvironment-stratified cohorts
+
+`select_interface_patches` ranks tiles by one criterion, so every patch it returns is
+the same kind of place. That suits Experiment A, but a cross-patch model such as
+`dcg.py` is estimating how regulatory structure *differs* between microenvironments
+and needs variety: its synthetic validation used eighteen patches across six
+microenvironments, several patches each.
+
+`--select cohort` labels every tile by composition and takes `--per-menv` patches from
+each microenvironment:
+
+```bash
+python -m spef_phixer.real_data \
+  --path /path/to/xenium/outs \
+  --out ./results/cohort \
+  --platform xenium \
+  --select cohort --panels liver --per-menv 3 --min-nodes 60 \
+  --anchors config/anchors_liver_biliary.txt
+```
+
+The rules are thresholds on compartment fractions rather than a clustering, so a
+cohort can be described from the thresholds alone: `epi_dominant`, `immune_dominant`,
+`stroma_dominant`, `parenchyma_dominant`, the `epi_immune`, `epi_stroma` and
+`epi_parenchyma` interfaces, and `mixed` as a catch-all (`--drop-mixed` skips it).
+They live in `MICROENVIRONMENTS` in `patch_cohort.py`.
+
+`--panels liver` adds a hepatocyte type (HNF4A, APOA1, CYP3A4, APOA2, TTR, TF) for
+selection only; `DEFAULT_PANELS` is left alone, so cell typing for existing datasets
+is unchanged.
+
+Tile size sets a floor on what parenchyma can reach. A 146.766 um tile is 0.0215 mm²,
+so the default `--min-nodes 150` means about 6,970 cells/mm²; hepatocytes are 20-30 um
+across and only 30-68 fit in a tile, so a parenchymal microenvironment needs
+`--min-nodes` near 60. Every run prints how many tiles each microenvironment would
+yield at 40, 60, 80, 100 and 150, so the threshold can be chosen from the data.
+
+The run writes `menv_of_patch.json` next to the patch directories, keyed by the
+directory name — exactly the `patch_id` `dcg.py` derives from `patch_dir.name`. Only
+patches that produced output are listed, since `dcg.py` raises on a missing id:
+
+```bash
+python dcg.py --root_dir ./results/cohort --out_dir ./results/dcg \
+  --menv_of_patch_file ./results/cohort/menv_of_patch.json
+```
+
+`patch_cohort.py` also runs on its own, to inspect the thresholds before committing to
+a long run:
+
+```bash
+python -m spef_phixer.patch_cohort \
+  --path /path/to/xenium/outs --panels liver --min-nodes 60 --out ./cohort_qc
 ```
 
 ### Anchor genes
@@ -577,7 +631,7 @@ If you use SpeF-Phixer in your research, please cite the corresponding manuscrip
   title={SpeF-Phixer: Spatially-extended Flow Phixer for spatially resolved directional gene-dependency inference},
   author={Toru Nagasaka},
   year={2026},
-  version={1.1.5},
+  version={1.1.6},
   url={https://github.com/nagasakatoru/spef-phixer-jupyter}
 }
 ```

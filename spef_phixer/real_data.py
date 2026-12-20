@@ -25,7 +25,7 @@ This module only orchestrates; the statistics live in the unchanged core.
 
 from __future__ import annotations
 
-__version__ = "1.1.5"
+__version__ = "1.1.6"
 
 import json
 import os
@@ -87,6 +87,16 @@ def load_anchor_genes(spec: Optional[str]) -> Optional[List[str]]:
     print("[real_data] %d anchor genes from %s" % (len(out), src))
     return out
 
+
+try:                                   # optional: microenvironment-stratified cohorts
+    from . import patch_cohort
+except ImportError:                    # script mode
+    try:
+        import patch_cohort            # type: ignore
+    except Exception:
+        patch_cohort = None            # type: ignore
+except Exception:
+    patch_cohort = None                # type: ignore
 
 try:                                   # optional: post-Xenium H&E overlays
     from . import he_overlay
@@ -354,6 +364,10 @@ def run_dataset(
     he_target_um_per_px: Optional[float] = None,
     he_desaturate: Optional[float] = None,
     he_clear: bool = True,
+    select: str = "interface",
+    per_menv: int = 3,
+    panels_name: str = "default",
+    drop_mixed: bool = False,
 ) -> Dict[str, object]:
     """
     Select interface patches for one dataset and run the core on each.
@@ -366,15 +380,34 @@ def run_dataset(
     sd = load(raw_dir, platform=platform, dataset_id=dataset_id, **load_kw)
     print(describe(sd))
 
-    labels, used = assign_cell_types(sd)
-    patches, tiles = select_interface_patches(
-        sd, patch_um=patch_um, labels=labels, min_nodes=min_nodes,
-        tumor_frac_min=tumor_frac_min, immune_frac_min=immune_frac_min,
-        top_n=top_n, rank_by=rank_by,
-    )
+    menv_of_patch: Dict[str, str] = {}
+    if select == "cohort":
+        if patch_cohort is None:
+            raise RuntimeError("--select cohort needs patch_cohort, which is not importable")
+        panels = patch_cohort.PANEL_SETS[panels_name]
+        labels, used = assign_cell_types(sd, panels=panels)
+        patches, tiles, menv_of_patch = patch_cohort.select_cohort(
+            sd, patch_um=patch_um, panels=panels, labels=labels,
+            min_nodes=min_nodes, per_menv=per_menv, drop_mixed=drop_mixed)
+        _, plain = select_interface_patches(
+            sd, patch_um=patch_um, labels=labels, min_nodes=0,
+            tumor_frac_min=0.0, immune_frac_min=0.0, top_n=None)
+        print("\ntiles per microenvironment at each min_nodes:")
+        print(patch_cohort.summarise_thresholds(plain).to_string(index=False))
+        print("[real_data] %s: %d patches across %d microenvironments"
+              % (sd.meta["dataset_id"], len(patches), len(set(menv_of_patch.values()))))
+    else:
+        labels, used = assign_cell_types(sd)
+        patches, tiles = select_interface_patches(
+            sd, patch_um=patch_um, labels=labels, min_nodes=min_nodes,
+            tumor_frac_min=tumor_frac_min, immune_frac_min=immune_frac_min,
+            top_n=top_n, rank_by=rank_by,
+        )
+        print("[real_data] %s: %d interface patches selected"
+              % (sd.meta["dataset_id"], len(patches)))
     tiles.to_csv(out / "tiles_composition.csv", index=False)
     _write_patch_table(patches, out / "selected_patches.csv")
-    print("[real_data] %s: %d interface patches selected" % (sd.meta["dataset_id"], len(patches)))
+    dir_name_of: Dict[str, str] = {}
 
     all_triplets = []
     all_pdr = []
@@ -390,6 +423,7 @@ def run_dataset(
                 t = pd.read_csv(done_csv)
                 if len(t):
                     t.insert(0, "patch_id", p.patch_id()); all_triplets.append(t)
+                dir_name_of[p.patch_id()] = wdir.name
                 ps = wdir / "phi_reports" / "pdr_summary.csv"
                 if ps.exists():
                     pt = pd.read_csv(ps); pt.insert(0, "patch_id", p.patch_id())
@@ -407,6 +441,8 @@ def run_dataset(
         except Exception as e:
             print("[real_data][patch][ERROR] %s -> %s" % (p.patch_id(), e))
             continue
+        dir_name_of[p.patch_id()] = wdir.name
+
         if he_image and he_alignment:
             if he_overlay is None:
                 print("[real_data][he_overlay][WARN] module unavailable; skipping")
@@ -441,6 +477,17 @@ def run_dataset(
             pt = pdr_tab.copy()
             pt.insert(0, "patch_id", p.patch_id())
             all_pdr_tables.append(pt)
+
+    if menv_of_patch and patch_cohort is not None:
+        # dcg.py keys the map by patch_dir.name and raises on a missing id, so
+        # only directories that actually produced output are written.
+        present = {pid: m for pid, m in menv_of_patch.items() if pid in dir_name_of}
+        if present:
+            patch_cohort.write_menv_json(out, present, dir_name_of)
+        missing = sorted(set(menv_of_patch) - set(present))
+        if missing:
+            print("[real_data][WARN] %d patches produced no output and are omitted "
+                  "from menv_of_patch.json: %s" % (len(missing), missing[:3]))
 
     summary = {
         "dataset_id": sd.meta["dataset_id"],
@@ -540,6 +587,17 @@ def _main(argv=None) -> int:
     p.add_argument("--resume", action="store_true",
                    help="skip patches already computed; compute only missing ones, then aggregate all")
     p.add_argument("--dataset-id", default=None)
+    p.add_argument("--select", choices=["interface", "cohort"], default="interface",
+                   help="interface: rank tiles by the tumour-immune interface "
+                        "(default). cohort: stratify by microenvironment and take "
+                        "--per-menv from each, for a cross-patch model like dcg.py")
+    p.add_argument("--per-menv", type=int, default=3,
+                   help="patches per microenvironment with --select cohort")
+    p.add_argument("--panels", default="default",
+                   help="cell-type panels for selection: default, or liver to add "
+                        "a hepatocyte type (--select cohort only)")
+    p.add_argument("--drop-mixed", action="store_true",
+                   help="skip the catch-all 'mixed' microenvironment")
     p.add_argument("--anchors", default=None,
                    help="anchor genes: a file (one per line, '#' comments) or a "
                         "comma-separated list. Defaults to the colorectal panel "
@@ -579,6 +637,8 @@ def _main(argv=None) -> int:
         he_target_um_per_px=args.he_target_um_per_px,
         he_desaturate=args.he_desaturate,
         he_clear=not args.he_no_clear,
+        select=args.select, per_menv=args.per_menv,
+        panels_name=args.panels, drop_mixed=args.drop_mixed,
     )
     return 0
 

@@ -58,10 +58,25 @@ Main Functions
 - run_gam_on_consensus_triplets(): GAM analysis on consensus triplets
 - render_bundle_overlay(): Generate spatial overlay visualizations
 
-Version: 1.1.5
+Version: 1.1.6
 
 Changelog
 ---------
+1.1.6 : Microenvironment-stratified patch cohorts, for handing a varied cohort
+        to a cross-patch model (dcg.py) rather than many copies of the same
+        kind of place. New companion module: patch_cohort, which labels every
+        tile from the composition table select_interface_patches already
+        returns -- epi/immune/stroma/parenchyma dominant, their interfaces, and
+        a mixed catch-all -- by explicit thresholds rather than clustering, then
+        takes --per-menv patches from each. Reached through real_data's
+        --select cohort; --select interface stays the default and is unchanged.
+        Writes menv_of_patch.json keyed by the patch directory name, which is
+        the patch_id dcg.py derives from patch_dir.name, listing only patches
+        that produced output since dcg.py raises on a missing id. --panels liver
+        adds a hepatocyte type for selection without touching DEFAULT_PANELS.
+        Each run reports tiles per microenvironment at several min_nodes, because
+        a 0.0215 mm^2 tile cannot hold 150 hepatocytes and parenchyma needs a
+        lower floor. No change to results.
 1.1.5 : real_data gains --anchors, taking either a file (one gene per line, '#'
         comments, matching what _load_anchor_genes_from_model_dir reads) or a
         comma-separated list. Neighbour selection starts from the anchors, so a

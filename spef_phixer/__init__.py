@@ -84,4 +84,4 @@ __all__ = [
     "run_spef_phixer",
 ]
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"

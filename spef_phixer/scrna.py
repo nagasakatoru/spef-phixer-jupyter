@@ -58,10 +58,21 @@ Main Functions
 - run_gam_on_consensus_triplets(): GAM analysis on consensus triplets
 - render_bundle_overlay(): Generate spatial overlay visualizations
 
-Version: 1.2.0
+Version: 1.2.1
 
 Changelog
 ---------
+1.2.1 : he_overlay measures its own registration instead of leaving it to the
+        eye. Every run now writes _patch_cells.png, the patch with each cell
+        centroid marked, and reports the median displacement from each centroid
+        to the nearby dark spot -- haematoxylin stains nuclei, so a registered
+        centroid should sit on one. A systematic error shows as a median
+        (dx, dy) away from zero; segmentation scatter shows a median near zero
+        with a wider spread. The displacement is the weighted centroid of the
+        darkest pixels in the window, not the single darkest: a flat-bottomed
+        nucleus gives tied minima and argmin would take the first in scan order,
+        biasing every measurement upward by about the nuclear radius. Verified
+        against planted shifts, recovered to about 0.1 px. --no-qc skips it.
 1.2.0 : CHANGES RENDERED OUTPUT. color_X and color_Z were swapped: the
         expression overlay composited X into blue and Z into red, the reverse of
         the R/G/B mapping for X/Y/Z that the manuscript states and that the path

@@ -49,7 +49,7 @@ CLI
 """
 from __future__ import annotations
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 
 import argparse
 import json
@@ -494,6 +494,67 @@ def render_triplet_on_he(
         return False
 
 
+def nucleus_offset(
+    img,
+    pts_px: np.ndarray,
+    search_px: int = 10,
+) -> Dict[str, object]:
+    """
+    Measure how far each cell centroid sits from the nearest dark spot.
+
+    Haematoxylin stains nuclei dark, so a well-registered centroid should sit on
+    or beside an intensity minimum. For every centroid this finds the darkest
+    pixel within ``search_px`` and returns the displacements. A systematic
+    registration error shows up as a median (dx, dy) away from zero; honest
+    scatter from segmentation shows a median near zero with a wider spread.
+
+    Points whose window leaves the image are skipped.
+    """
+    g = np.asarray(img.convert("L"), dtype=np.float32)
+    H, W = g.shape
+    r = int(max(1, search_px))
+    yy, xx = np.mgrid[0:2 * r + 1, 0:2 * r + 1]
+    dxs, dys = [], []
+    for px, py in np.asarray(pts_px, dtype=float):
+        cx, cy = int(round(px)), int(round(py))
+        if cx - r < 0 or cy - r < 0 or cx + r >= W or cy + r >= H:
+            continue
+        win = g[cy - r:cy + r + 1, cx - r:cx + r + 1]
+        # Weighted centroid of the darkest pixels, not the single darkest one:
+        # a flat-bottomed nucleus gives many tied minima and argmin would always
+        # take the first in scan order, biasing every measurement upward.
+        dark = float(win.max()) - win
+        thr = float(np.percentile(dark, 85.0))
+        w = np.clip(dark - thr, 0.0, None)
+        tot = float(w.sum())
+        if tot <= 0.0:
+            continue
+        dxs.append(float((w * xx).sum()) / tot - r)
+        dys.append(float((w * yy).sum()) / tot - r)
+    if not dxs:
+        return {"n": 0}
+    dx = np.asarray(dxs, dtype=float)
+    dy = np.asarray(dys, dtype=float)
+    d = np.hypot(dx, dy)
+    return {"n": int(dx.size),
+            "median_dx_px": float(np.median(dx)), "median_dy_px": float(np.median(dy)),
+            "median_dist_px": float(np.median(d)), "p90_dist_px": float(np.percentile(d, 90)),
+            "search_px": r}
+
+
+def draw_cell_positions(img, pts_px: np.ndarray, radius: int = 3):
+    """Mark every centroid on a copy of the image, for checking registration."""
+    from PIL import ImageDraw
+
+    out = img.copy()
+    dr = ImageDraw.Draw(out, "RGBA")
+    for px, py in np.asarray(pts_px, dtype=float):
+        dr.ellipse([px - radius, py - radius, px + radius, py + radius],
+                   outline=(0, 255, 255, 230), width=1)
+        dr.point([(px, py)], fill=(255, 255, 0, 255))
+    return out
+
+
 def _clear_dir(d: Path) -> None:
     if d.exists():
         shutil.rmtree(d, ignore_errors=True)
@@ -531,6 +592,8 @@ def overlay_patch_results(
     pad_um: float = 0.0,
     target_um_per_px: float = TARGET_UM_PER_PX,
     desaturate_amount: float = 0.7,
+    qc: bool = True,
+    qc_search_px: int = 10,
     clear: bool = True,
 ) -> int:
     """
@@ -612,6 +675,24 @@ def overlay_patch_results(
     if desaturate_amount > 0:
         print("[he_overlay] overlay background desaturated by %.2f" % desaturate_amount)
 
+    ox, oy = origin
+    pts = np.column_stack([
+        (df_cells["x"].to_numpy(dtype=float) - ox) / target_um_per_px,
+        (df_cells["y"].to_numpy(dtype=float) - oy) / target_um_per_px])
+    if qc:
+        draw_cell_positions(bg, pts).save(over / "_patch_cells.png")
+        off = nucleus_offset(img, pts, search_px=qc_search_px)
+        if off.get("n"):
+            um = target_um_per_px
+            print("[he_overlay] nucleus offset over %d cells (search +-%d px): "
+                  "median (dx, dy) = (%+.1f, %+.1f) px = (%+.2f, %+.2f) um | "
+                  "median |d| = %.1f px = %.2f um | p90 = %.1f px"
+                  % (off["n"], off["search_px"],
+                     off["median_dx_px"], off["median_dy_px"],
+                     off["median_dx_px"] * um, off["median_dy_px"] * um,
+                     off["median_dist_px"], off["median_dist_px"] * um,
+                     off["p90_dist_px"]))
+
     db_keys = _db_backed_keys(phi)
     sort_col = next((c for c in ("pi", "support", "score") if c in gam.columns), None)
     if sort_col:
@@ -663,6 +744,11 @@ def _main(argv=None) -> int:
                     help="output resolution (default %.3f, the manuscript grid)" % TARGET_UM_PER_PX)
     ap.add_argument("--direction", choices=["auto", "he2xen", "xen2he"], default="auto")
     ap.add_argument("--pad-um", type=float, default=0.0)
+    ap.add_argument("--no-qc", action="store_true",
+                    help="skip _patch_cells.png and the nucleus-offset measurement")
+    ap.add_argument("--qc-search-px", type=int, default=10,
+                    help="radius searched for the nearest dark spot (default 10 px "
+                         "= 1.8 um on the 0.183 um/px grid)")
     ap.add_argument("--desaturate", type=float, default=0.7,
                     help="drain colour from the overlay background: 0 keeps the "
                          "H&E as scanned, 1 is plain grey (default 0.7). The "
@@ -679,7 +765,7 @@ def _main(argv=None) -> int:
         result_dir=a.result_dir, bbox_um=tuple(a.bbox_um) if a.bbox_um else None,
         top=a.top, level=a.level, direction=a.direction, pad_um=a.pad_um,
         target_um_per_px=a.target_um_per_px, desaturate_amount=a.desaturate,
-        clear=not a.no_clear)
+        qc=not a.no_qc, qc_search_px=a.qc_search_px, clear=not a.no_clear)
     return 0
 
 

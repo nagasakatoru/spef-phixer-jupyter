@@ -1,4 +1,4 @@
-# SpeF-Phixer v1.2.0
+# SpeF-Phixer v1.2.1
 
 **Spatially-extended Flow Phixer (SpeF-Phixer)** is a framework for spatially resolved directional gene-dependency and gene-triplet inference based on φ-mixing.
 
@@ -281,6 +281,14 @@ before the paths are drawn. `--he-desaturate` controls how much colour is draine
 eosin/haematoxylin contrast to recognise the tissue. `_patch_he.png` is always written
 as scanned.
 
+Registration is measured rather than eyeballed. Each run writes
+`overlays/_patch_cells.png`, the patch with every cell centroid marked, and reports
+the median displacement from each centroid to the dark spot beside it -- haematoxylin
+stains nuclei, so a registered centroid should sit on one. A median `(dx, dy)` away
+from zero means a systematic error; a median near zero with a wider spread is ordinary
+segmentation scatter. `--qc-search-px` sets the radius searched and `--no-qc` skips the
+whole step.
+
 Overlays land in the same layout the core pipeline uses:
 `overlays/mediated/{X}_{Y}_{Z}.png`, `overlays/converged/{X}_{Y}_{Z}.png`, and copies
 of RegNetwork-backed triplets in `overlays/both_true/`. Those three directories are
@@ -546,6 +554,7 @@ output/example_patch/
 │   └── ...
 └── overlays/
     ├── _patch_he.png
+    ├── _patch_cells.png
     ├── mediated/
     │   └── *.png
     ├── converged/
@@ -566,6 +575,8 @@ output/example_patch/
   RegNetwork
 - **overlays/_patch_he.png**: the resampled H&E patch on its own, colour as scanned,
   for checking registration before reading the overlays
+- **overlays/_patch_cells.png**: the same patch with every cell centroid marked, to
+  see whether the centroids land on nuclei
 
 ## Core parameters
 
@@ -635,7 +646,7 @@ If you use SpeF-Phixer in your research, please cite the corresponding manuscrip
   title={SpeF-Phixer: Spatially-extended Flow Phixer for spatially resolved directional gene-dependency inference},
   author={Toru Nagasaka},
   year={2026},
-  version={1.2.0},
+  version={1.2.1},
   url={https://github.com/nagasakatoru/spef-phixer-jupyter}
 }
 ```

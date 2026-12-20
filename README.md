@@ -1,4 +1,4 @@
-# SpeF-Phixer v1.1.2
+# SpeF-Phixer v1.1.3
 
 **Spatially-extended Flow Phixer (SpeF-Phixer)** is a framework for spatially resolved directional gene-dependency and gene-triplet inference based on φ-mixing.
 
@@ -135,7 +135,8 @@ python -m spef_phixer.real_data \
 A Xenium run that was re-stained after imaging ships the brightfield H&E as an
 extra OME-TIFF next to the standard `morphology*.ome.tif` files, together with an
 affine written by Xenium Explorer (`*_imagealignment.csv`). Given both, Experiment A
-crops the H&E for each selected patch and renders the bundle paths on it.
+resamples the H&E for each selected patch onto the manuscript's pixel grid and renders
+the bundle paths on it.
 
 ```bash
 python -m spef_phixer.real_data \
@@ -160,12 +161,36 @@ python -m spef_phixer.he_overlay \
 ```
 
 Node coordinates are Xenium microns while the affine relates H&E pixels to Xenium
-pixels, so the two are chained through `pixel_size` in `experiment.xenium`. The CSV
-does not record which way it maps; `--he-direction auto` (the default) transforms the
-whole Xenium field and keeps the reading whose footprint matches the H&E dimensions.
-Pass `he2xen` or `xen2he` to force it. Each run prints both candidates with their
-implied resolution and fit, and writes `_patch_he.png` — the bare crop — so the
-registration can be checked before reading the overlays.
+pixels, so the two are chained through `pixel_size` in `experiment.xenium`. Crop and
+resample happen in a single affine, so reflection, rotation and scale are applied once
+and the output grid comes out axis-aligned in microns at `--he-target-um-per-px`
+(default 0.183 um/px, the 802 px x 0.183 um patch of `patch_select`). That is the
+resolution the upstream WSI analysis is normalised to, so overlays from either path
+share one pixel grid.
+
+The source resolution is read from the OME metadata (`PhysicalSizeX`), falling back to
+the TIFF resolution tags and then to the alignment matrix. It decides which pyramid
+level to warp from: `--he-level` is chosen automatically as the coarsest level still at
+least as fine as the target, so the warp downsamples where it can. Each run prints the
+declared and the alignment-derived resolution side by side; a disagreement beyond 5%
+is flagged, and the alignment wins, because that is what actually registers the two
+images.
+
+The alignment is also checked for shear and axis anisotropy. A reflection or rotation
+is fine — distances survive a similarity transform up to one factor — but real shear
+would distort the spatial fields, so it is reported as a warning.
+
+The CSV does not record which way it maps; `--he-direction auto` (the default)
+transforms the whole Xenium field and keeps the reading whose footprint matches the
+H&E dimensions. Pass `he2xen` or `xen2he` to force it. Each run prints both candidates
+with their implied resolution and fit, and writes `overlays/_patch_he.png` — the bare
+resampled patch — so the registration can be checked before reading the overlays.
+
+Overlays land in the same layout the core pipeline uses:
+`overlays/mediated/{X}_{Y}_{Z}.png`, `overlays/converged/{X}_{Y}_{Z}.png`, and copies
+of RegNetwork-backed triplets in `overlays/both_true/`. Those three directories are
+cleared before writing, so runs with different parameters do not pile up; pass
+`--he-no-clear` to keep earlier output.
 
 Reading the H&E needs `tifffile`, which is a plain install requirement.
 
@@ -180,7 +205,7 @@ pin this package needs. Install it only with pins that hold that line:
 pip install "numpy==1.23.5" "numcodecs==0.12.1" "zarr==2.17.2"
 ```
 
-Use `--he-level` to render from a coarser pyramid level, and `--he-pad-um` to widen
+Use `--he-level` to override the automatic pyramid level, and `--he-pad-um` to widen
 the crop around each patch.
 
 ### Run SpeF-Phixer directly on Visium HD
@@ -424,14 +449,14 @@ output/example_patch/
 │   ├── representative_triplets.csv
 │   ├── consensus_edges.csv
 │   └── ...
-├── overlays/
-│   ├── mediated/
-│   │   └── *.png
-│   └── converged/
-│       └── *.png
-└── overlays_he/
+└── overlays/
     ├── _patch_he.png
-    └── *.png
+    ├── mediated/
+    │   └── *.png
+    ├── converged/
+    │   └── *.png
+    └── both_true/
+        └── *.png
 ```
 
 ### Core output description
@@ -442,8 +467,10 @@ output/example_patch/
 - **GAM outputs**: optional mediated/convergent classification results
 - **PDR outputs**: optional spatial path-drawing results
 - **overlays/**: optional spatial visualization outputs
-- **overlays_he/**: optional bundle paths drawn on the post-Xenium H&E crop,
-  plus `_patch_he.png`, the crop on its own for checking registration
+- **overlays/both_true/**: copies of the overlays whose XY and YZ edges are both in
+  RegNetwork
+- **overlays/_patch_he.png**: the resampled H&E patch on its own, for checking
+  registration before reading the overlays
 
 ## Core parameters
 
@@ -513,7 +540,7 @@ If you use SpeF-Phixer in your research, please cite the corresponding manuscrip
   title={SpeF-Phixer: Spatially-extended Flow Phixer for spatially resolved directional gene-dependency inference},
   author={Toru Nagasaka},
   year={2026},
-  version={1.1.2},
+  version={1.1.3},
   url={https://github.com/nagasakatoru/spef-phixer-jupyter}
 }
 ```

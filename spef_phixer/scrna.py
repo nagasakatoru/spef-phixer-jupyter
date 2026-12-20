@@ -58,10 +58,24 @@ Main Functions
 - run_gam_on_consensus_triplets(): GAM analysis on consensus triplets
 - render_bundle_overlay(): Generate spatial overlay visualizations
 
-Version: 1.1.2
+Version: 1.1.3
 
 Changelog
 ---------
+1.1.3 : H&E overlays are resampled onto the manuscript pixel grid instead of
+        being cropped at native resolution, and they now land in the standard
+        overlays/{mediated,converged} layout with RegNetwork-backed copies in
+        overlays/both_true, replacing the separate overlays_he directory those
+        were written to in 1.1.2. The source resolution is read from the OME
+        PhysicalSizeX (TIFF resolution tags, then the alignment matrix, as
+        fallbacks) and decides which pyramid level to warp from, so the warp
+        downsamples where it can. Crop and resample are one affine, so the
+        output grid is axis-aligned in microns and render coordinates reduce to
+        (micron - origin) / target. The alignment is checked for shear and axis
+        anisotropy, since distances only survive a similarity transform up to a
+        single factor. he_overlay clears the overlay directories it writes,
+        matching the core pipeline, so parameter sweeps do not accumulate files.
+        No change to results.
 1.1.2 : Post-Xenium H&E overlays for the measured-expression path. real_data
         passed img=None into the renderer, so no overlay was ever drawn on
         real spatial data and multicolor_ihc raised on the missing image; the

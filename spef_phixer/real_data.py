@@ -25,7 +25,7 @@ This module only orchestrates; the statistics live in the unchanged core.
 
 from __future__ import annotations
 
-__version__ = "1.1.2"
+__version__ = "1.1.3"
 
 import json
 import os
@@ -316,9 +316,11 @@ def run_dataset(
     he_image: Optional[os.PathLike] = None,
     he_alignment: Optional[os.PathLike] = None,
     he_direction: str = "auto",
-    he_level: int = 0,
+    he_level: Optional[int] = None,
     he_top: int = 12,
     he_pad_um: float = 0.0,
+    he_target_um_per_px: Optional[float] = None,
+    he_clear: bool = True,
 ) -> Dict[str, object]:
     """
     Select interface patches for one dataset and run the core on each.
@@ -377,12 +379,15 @@ def run_dataset(
                 print("[real_data][he_overlay][WARN] module unavailable; skipping")
             else:
                 try:
-                    he_overlay.overlay_patch_results(
-                        xenium_dir=raw_dir, he_image=he_image,
-                        alignment=he_alignment, result_dir=wdir,
-                        bbox_um=(p.x0, p.x1, p.y0, p.y1),
-                        top=he_top, level=he_level,
-                        direction=he_direction, pad_um=he_pad_um)
+                    kw = dict(xenium_dir=raw_dir, he_image=he_image,
+                              alignment=he_alignment, result_dir=wdir,
+                              bbox_um=(p.x0, p.x1, p.y0, p.y1),
+                              top=he_top, level=he_level,
+                              direction=he_direction, pad_um=he_pad_um,
+                              clear=he_clear)
+                    if he_target_um_per_px is not None:
+                        kw["target_um_per_px"] = he_target_um_per_px
+                    he_overlay.overlay_patch_results(**kw)
                 except Exception as e:
                     print("[real_data][he_overlay][WARN] %s -> %s"
                           % (p.patch_id(), e))
@@ -506,8 +511,12 @@ def _main(argv=None) -> int:
                    help="the *_imagealignment.csv that goes with --he-image")
     p.add_argument("--he-direction", choices=["auto", "he2xen", "xen2he"],
                    default="auto", help="how to read the alignment matrix")
-    p.add_argument("--he-level", type=int, default=0,
-                   help="H&E pyramid level (0 = full resolution)")
+    p.add_argument("--he-level", type=int, default=None,
+                   help="H&E pyramid level; picked from the resolutions when omitted")
+    p.add_argument("--he-target-um-per-px", type=float, default=None,
+                   help="H&E output resolution (default: the manuscript 0.183 um/px grid)")
+    p.add_argument("--he-no-clear", action="store_true",
+                   help="keep H&E overlays from earlier runs instead of clearing")
     p.add_argument("--he-top", type=int, default=12, help="overlays per patch")
     p.add_argument("--he-pad-um", type=float, default=0.0,
                    help="margin added around the patch before cropping")
@@ -523,6 +532,8 @@ def _main(argv=None) -> int:
         he_image=args.he_image, he_alignment=args.he_alignment,
         he_direction=args.he_direction, he_level=args.he_level,
         he_top=args.he_top, he_pad_um=args.he_pad_um,
+        he_target_um_per_px=args.he_target_um_per_px,
+        he_clear=not args.he_no_clear,
     )
     return 0
 

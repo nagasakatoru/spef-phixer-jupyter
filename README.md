@@ -167,11 +167,17 @@ Pass `he2xen` or `xen2he` to force it. Each run prints both candidates with thei
 implied resolution and fit, and writes `_patch_he.png` — the bare crop — so the
 registration can be checked before reading the overlays.
 
-Reading the H&E needs `tifffile`. Installing the `he` extra adds `zarr`, which lets
-large pyramidal OME-TIFFs be read region-by-region instead of a whole level at a time:
+Reading the H&E needs `tifffile`, which is a plain install requirement.
+
+If `zarr` happens to be importable, large pyramidal OME-TIFFs are read
+region-by-region instead of a whole level at a time; without it the level is
+decoded in full, which costs memory and time but changes nothing else. `zarr` is
+deliberately absent from both `install_requires` and `requirements.txt`, because its
+`numcodecs` dependency resolves to numpy 2.x and so silently breaks the `numpy<2.0`
+pin this package needs. Install it only with pins that hold that line:
 
 ```bash
-pip install -e ".[he]"
+pip install "numpy==1.23.5" "numcodecs==0.12.1" "zarr==2.17.2"
 ```
 
 Use `--he-level` to render from a coarser pyramid level, and `--he-pad-um` to widen

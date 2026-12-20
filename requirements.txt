@@ -30,9 +30,11 @@ h5py>=3.8
 # Jupyter kernel support (optional)
 ipykernel>=6.25
 
-# Optional: lazy sub-region reads from large pyramidal OME-TIFFs.
-# Without it he_overlay decodes the whole pyramid level instead.
-# zarr>=2.16
+# he_overlay can read large pyramidal OME-TIFFs region-by-region when zarr is
+# importable, and decodes a whole pyramid level when it is not. zarr is NOT
+# listed here on purpose: its numcodecs dependency pulls in numpy 2.x, which
+# breaks the numpy<2.0 pin above. Install it only with matching pins, e.g.
+#   pip install "numpy==1.23.5" "numcodecs==0.12.1" "zarr==2.17.2"
 
 # Removed in 1.1.2: imported nowhere in the package.
 # statsmodels>=0.14.0

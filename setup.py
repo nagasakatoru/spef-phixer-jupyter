@@ -47,11 +47,6 @@ setup(
         "h5py>=3.8",
         "ipykernel>=6.25",
     ],
-    extras_require={
-        # Lazy sub-region reads from large pyramidal OME-TIFFs. Without it
-        # he_overlay falls back to decoding the whole pyramid level.
-        "he": ["zarr>=2.16"],
-    },
     # numpy<2.0 ships no wheels for 3.13; 3.8 and 3.9 are end-of-life.
     python_requires=">=3.10,<3.13",
 )

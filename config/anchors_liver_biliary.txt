@@ -1,0 +1,44 @@
+# Anchor panel for liver and biliary tract, for use with --anchors.
+#
+# Anchors are the genes neighbour selection starts from, so a type with no anchor
+# of its own is effectively invisible to the triplet search. The default panel in
+# real_data.py is the manuscript's colorectal one and carries no hepatocyte marker
+# at all, which leaves normal liver unanchored on a liver section.
+#
+# Every gene below was checked against the Xenium Human Multi-Tissue and Cancer
+# panel plus the liver add-on (477 genes). CDX2, CEACAM5, KRT8 and CD8B are in the
+# colorectal default but absent from that panel, so they are left out here.
+#
+# One gene per line; blank lines and lines starting with '#' are ignored.
+# Genes missing from a dataset are dropped with a warning, so the file is safe to
+# reuse across panels.
+
+# --- epithelium: biliary and tumour -----------------------------------------
+EPCAM
+KRT7
+KRT19
+SOX9
+CFTR
+
+# --- hepatocyte --------------------------------------------------------------
+HNF4A
+APOA1
+CYP3A4
+
+# --- lymphoid ----------------------------------------------------------------
+CD8A
+GZMB
+ITGAE
+CD69
+MS4A1
+
+# --- myeloid -----------------------------------------------------------------
+CD68
+CD163
+LYZ
+
+# --- stroma and vessels ------------------------------------------------------
+COL1A1
+PDGFRB
+ACTA2
+VWF

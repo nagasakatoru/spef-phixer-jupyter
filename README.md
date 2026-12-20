@@ -1,4 +1,4 @@
-# SpeF-Phixer v1.1.4
+# SpeF-Phixer v1.1.5
 
 **Spatially-extended Flow Phixer (SpeF-Phixer)** is a framework for spatially resolved directional gene-dependency and gene-triplet inference based on φ-mixing.
 
@@ -129,6 +129,35 @@ python -m spef_phixer.real_data \
   --top-n 8 \
   --B 200
 ```
+
+### Anchor genes
+
+Neighbour selection starts from the anchor panel, so a cell type with no anchor of
+its own is effectively invisible to the triplet search. `DEFAULT_ANCHORS` in
+`real_data.py` is the manuscript's colorectal panel; on a liver section it carries no
+hepatocyte marker at all, which leaves normal parenchyma unanchored.
+
+`--anchors` takes either a file or a comma-separated list:
+
+```bash
+python -m spef_phixer.real_data \
+  --path /path/to/xenium/outs \
+  --out ./results/liver \
+  --platform xenium \
+  --anchors config/anchors_liver_biliary.txt
+```
+
+```bash
+  --anchors EPCAM,KRT19,HNF4A,CD8A,COL1A1
+```
+
+The file format is one gene per line — the same one `_load_anchor_genes_from_model_dir`
+reads for the WSI path — with `#` comments and blank lines allowed, so a panel can
+carry the reasoning behind it. Genes a dataset lacks are dropped with a warning, which
+makes a file safe to reuse across panels; the run prints how many of the requested
+anchors survived. `config/anchors_liver_biliary.txt` ships a 20-gene liver and biliary
+panel checked against the Xenium Human Multi-Tissue and Cancer panel with the liver
+add-on. Omit the option and the colorectal default applies, unchanged.
 
 ### Draw triplet paths on the post-Xenium H&E
 
@@ -548,7 +577,7 @@ If you use SpeF-Phixer in your research, please cite the corresponding manuscrip
   title={SpeF-Phixer: Spatially-extended Flow Phixer for spatially resolved directional gene-dependency inference},
   author={Toru Nagasaka},
   year={2026},
-  version={1.1.4},
+  version={1.1.5},
   url={https://github.com/nagasakatoru/spef-phixer-jupyter}
 }
 ```

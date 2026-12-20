@@ -58,10 +58,19 @@ Main Functions
 - run_gam_on_consensus_triplets(): GAM analysis on consensus triplets
 - render_bundle_overlay(): Generate spatial overlay visualizations
 
-Version: 1.1.4
+Version: 1.1.5
 
 Changelog
 ---------
+1.1.5 : real_data gains --anchors, taking either a file (one gene per line, '#'
+        comments, matching what _load_anchor_genes_from_model_dir reads) or a
+        comma-separated list. Neighbour selection starts from the anchors, so a
+        type without one is invisible to the triplet search, and the colorectal
+        DEFAULT_ANCHORS carries no hepatocyte marker -- on a liver section that
+        left normal parenchyma unanchored. Ships config/anchors_liver_biliary.txt,
+        a 20-gene panel checked against the Xenium Human Multi-Tissue and Cancer
+        panel with the liver add-on. The default is unchanged when the option is
+        omitted.
 1.1.4 : The H&E behind an overlay is desaturated before the paths are drawn.
         render_bundle_overlay composites the three genes' expression additively
         into R, G and B, so a pink H&E leaves the red channel no headroom and

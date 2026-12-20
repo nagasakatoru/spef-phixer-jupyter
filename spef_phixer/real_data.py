@@ -25,7 +25,7 @@ This module only orchestrates; the statistics live in the unchanged core.
 
 from __future__ import annotations
 
-__version__ = "1.1.4"
+__version__ = "1.1.5"
 
 import json
 import os
@@ -54,6 +54,38 @@ except ImportError:  # script mode
         select_interface_patches, assign_cell_types, patch_to_dataframe,
         PatchSpec, DEFAULT_PATCH_UM,
     )
+
+
+def load_anchor_genes(spec: Optional[str]) -> Optional[List[str]]:
+    """
+    Resolve --anchors, which takes either a file or a comma-separated list.
+
+    The file format is the one _load_anchor_genes_from_model_dir already reads --
+    one gene per line -- extended with '#' comments and blank lines so a panel can
+    carry the reasoning behind it. Genes a dataset lacks are dropped later, with a
+    warning, so one file can be reused across panels.
+    """
+    if not spec:
+        return None
+    p = Path(spec)
+    if p.exists():
+        genes = []
+        for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = line.split("#", 1)[0].strip()
+            if line:
+                genes.extend(g.strip().upper() for g in line.split(",") if g.strip())
+        src = str(p)
+    else:
+        genes = [g.strip().upper() for g in str(spec).split(",") if g.strip()]
+        src = "command line"
+    seen, out = set(), []
+    for g in genes:                      # keep order, drop repeats
+        if g not in seen:
+            seen.add(g); out.append(g)
+    if not out:
+        raise ValueError("--anchors resolved to no genes (from %s)" % src)
+    print("[real_data] %d anchor genes from %s" % (len(out), src))
+    return out
 
 
 try:                                   # optional: post-Xenium H&E overlays
@@ -508,6 +540,11 @@ def _main(argv=None) -> int:
     p.add_argument("--resume", action="store_true",
                    help="skip patches already computed; compute only missing ones, then aggregate all")
     p.add_argument("--dataset-id", default=None)
+    p.add_argument("--anchors", default=None,
+                   help="anchor genes: a file (one per line, '#' comments) or a "
+                        "comma-separated list. Defaults to the colorectal panel "
+                        "in DEFAULT_ANCHORS, which carries no hepatocyte marker; "
+                        "see config/anchors_liver_biliary.txt for liver work")
     p.add_argument("--he-image", default=None,
                    help="post-Xenium H&E OME-TIFF; enables H&E overlays")
     p.add_argument("--he-alignment", default=None,
@@ -529,7 +566,8 @@ def _main(argv=None) -> int:
     args = p.parse_args(argv)
 
     run_dataset(
-        args.path, args.out, platform=args.platform, bin_um=args.bin_um,
+        args.path, args.out, anchor_genes=load_anchor_genes(args.anchors),
+        platform=args.platform, bin_um=args.bin_um,
         patch_um=args.patch_um, top_n=args.top_n, min_nodes=args.min_nodes,
         tumor_frac_min=args.tumor_frac_min, immune_frac_min=args.immune_frac_min,
         B=args.B, n_jobs=args.n_jobs, run_gam=not args.no_gam,

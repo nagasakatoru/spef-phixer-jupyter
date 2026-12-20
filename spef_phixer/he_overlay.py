@@ -49,7 +49,7 @@ CLI
 """
 from __future__ import annotations
 
-__version__ = "1.1.7"
+__version__ = "1.1.8"
 
 import argparse
 import json
@@ -477,7 +477,10 @@ def render_triplet_on_he(
         "gene_Z": pd.to_numeric(df_cells[need[2]], errors="coerce").to_numpy(),
     })
 
-    p = {"bundle_mode": mode, "compute_only": False, "stream_enable": False}
+    # Only bundle_mode and compute_only are set here; everything else, streamlines
+    # included, comes from scrna's PARAM defaults, which are tuned for the 802 px
+    # manuscript grid this module resamples onto.
+    p = {"bundle_mode": mode, "compute_only": False}
     if params:
         p.update(params)
     Path(out_png).parent.mkdir(parents=True, exist_ok=True)

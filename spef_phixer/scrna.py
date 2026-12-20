@@ -58,10 +58,16 @@ Main Functions
 - run_gam_on_consensus_triplets(): GAM analysis on consensus triplets
 - render_bundle_overlay(): Generate spatial overlay visualizations
 
-Version: 1.1.7
+Version: 1.1.8
 
 Changelog
 ---------
+1.1.8 : H&E overlays draw streamlines again. he_overlay passed
+        stream_enable=False, overriding the PARAM default of True, so the X->Y
+        and Y->Z field flow was missing from every overlay it produced; the
+        module now sets only bundle_mode and compute_only and leaves the rest to
+        PARAM, whose stream settings are tuned for the 802 px grid it resamples
+        onto. No change to results.
 1.1.7 : selected_patches.csv carries a menv column under --select cohort, so the
         cohort's composition can be read without opening menv_of_patch.json
         beside it. The column is absent under --select interface, where there is

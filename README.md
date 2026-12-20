@@ -1,4 +1,4 @@
-# SpeF-Phixer v1.1.7
+# SpeF-Phixer v1.1.8
 
 **Spatially-extended Flow Phixer (SpeF-Phixer)** is a framework for spatially resolved directional gene-dependency and gene-triplet inference based on φ-mixing.
 
@@ -635,7 +635,7 @@ If you use SpeF-Phixer in your research, please cite the corresponding manuscrip
   title={SpeF-Phixer: Spatially-extended Flow Phixer for spatially resolved directional gene-dependency inference},
   author={Toru Nagasaka},
   year={2026},
-  version={1.1.7},
+  version={1.1.8},
   url={https://github.com/nagasakatoru/spef-phixer-jupyter}
 }
 ```

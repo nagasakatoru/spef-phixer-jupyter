@@ -32,7 +32,7 @@ Note on tile size: a 146.766 um tile is 0.0215 mm^2, so 150 cells means about
 """
 from __future__ import annotations
 
-__version__ = "1.1.9"
+__version__ = "1.2.0"
 
 import json
 import os

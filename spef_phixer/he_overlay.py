@@ -49,7 +49,7 @@ CLI
 """
 from __future__ import annotations
 
-__version__ = "1.1.9"
+__version__ = "1.2.0"
 
 import argparse
 import json

@@ -58,15 +58,22 @@ Main Functions
 - run_gam_on_consensus_triplets(): GAM analysis on consensus triplets
 - render_bundle_overlay(): Generate spatial overlay visualizations
 
-Version: 1.1.9
+Version: 1.2.0
 
 Changelog
 ---------
-1.1.9 : Comment fix only, no behaviour change: color_X and color_Z were labelled
-        Red and Blue the wrong way round -- the RGB triples are blue and red
-        respectively -- and the path colours now name which edge they belong to
-        (X->Y red, Y->Z blue) along with their differing alphas, which is why
-        Y->Z reads darker in an overlay.
+1.2.0 : CHANGES RENDERED OUTPUT. color_X and color_Z were swapped: the
+        expression overlay composited X into blue and Z into red, the reverse of
+        the R/G/B mapping for X/Y/Z that the manuscript states and that the path
+        colours assume (X->Y red and Y->Z blue take the two ends of that
+        sequence). Figures produced before this version carry the old mapping
+        and need regenerating; nothing else about them changes, and no computed
+        result is affected -- these constants only reach the renderer. The
+        comments in 1.1.9 described the old, wrong values accurately and are
+        updated here.
+1.1.9 : Comment fix only, no behaviour change: the path colours now name which
+        edge they belong to (X->Y red, Y->Z blue) along with their differing
+        alphas, which is why Y->Z reads darker in an overlay.
 1.1.8 : H&E overlays draw streamlines again. he_overlay passed
         stream_enable=False, overriding the PARAM default of True, so the X->Y
         and Y->Z field flow was missing from every overlay it produced; the
@@ -460,9 +467,12 @@ DEFAULT_PARAMS = {
     #"color_X": (0.95, 0.10, 0.95),  # Magenta
     #"color_Y": (0.95, 0.95, 0.10),  # Yellow
     #"color_Z": (0.10, 0.75, 0.95),  # Cyan
-    "color_X": (0.05, 0.10, 0.95),  # Blue
+    # X/Y/Z composite into R/G/B, matching how the manuscript describes the
+    # expression overlay, and matching the path colours (X->Y red, Y->Z blue)
+    # which take the two ends of that sequence.
+    "color_X": (0.95, 0.10, 0.05),  # Red
     "color_Y": (0.10, 0.95, 0.10),  # Green
-    "color_Z": (0.95, 0.10, 0.05),  # Red
+    "color_Z": (0.05, 0.10, 0.95),  # Blue
     "expression_alpha": 0.85,       # Increased opacity (0.35 → 0.65 → 0.85)
     "expression_normalize_factor": 1.0,  # Newly added: Previously 2.0 → 1.5 → 1.0
     "expression_contrast_power": 0.8,    # Newly added: 0.8 gives slightly higher brightness

@@ -25,7 +25,7 @@ This module only orchestrates; the statistics live in the unchanged core.
 
 from __future__ import annotations
 
-__version__ = "1.2.1"
+__version__ = "1.2.2"
 
 import json
 import os

@@ -58,21 +58,29 @@ Main Functions
 - run_gam_on_consensus_triplets(): GAM analysis on consensus triplets
 - render_bundle_overlay(): Generate spatial overlay visualizations
 
-Version: 1.2.1
+Version: 1.2.2
 
 Changelog
 ---------
-1.2.1 : he_overlay measures its own registration instead of leaving it to the
-        eye. Every run now writes _patch_cells.png, the patch with each cell
-        centroid marked, and reports the median displacement from each centroid
-        to the nearby dark spot -- haematoxylin stains nuclei, so a registered
-        centroid should sit on one. A systematic error shows as a median
-        (dx, dy) away from zero; segmentation scatter shows a median near zero
-        with a wider spread. The displacement is the weighted centroid of the
-        darkest pixels in the window, not the single darkest: a flat-bottomed
-        nucleus gives tied minima and argmin would take the first in scan order,
-        biasing every measurement upward by about the nuclear radius. Verified
-        against planted shifts, recovered to about 0.1 px. --no-qc skips it.
+1.2.2 : Fixes the registration check added in 1.2.1, which did not work. It
+        searched a fixed +-10 px window for the nearest dark pixel, but at
+        0.183 um/px that is 1.8 um, smaller than one nucleus, so the window sat
+        inside a single nucleus and measured texture rather than position; on a
+        real patch its output was indistinguishable from random points. The
+        check now finds nuclei as dark blobs against a local background and
+        scores the centroids by the distance to the nearest one, against the
+        same score over random points in the patch -- in dense tissue something
+        dark is always close by, so the raw distance means nothing without that
+        chance level. Every length is in micrometres and scaled by the grid, so
+        no pixel constant can fall out of step with the resolution again. The
+        verdict uses the fraction landing on a nucleus rather than the median,
+        which a shift of one nuclear diameter barely moves. Verified against
+        planted shifts: centroids on the nuclei score 0.76 um and 100% on a
+        nucleus against a 26% chance level, a 1.83 um shift is recovered as
+        1.83 um, and a 5.5 um shift falls below chance. --qc-search-px is gone.
+1.2.1 : he_overlay writes _patch_cells.png, the patch with each cell centroid
+        marked, and reports how well the centroids sit on nuclei. See 1.2.2 for
+        the measurement, which 1.2.1 got wrong. --no-qc skips it.
 1.2.0 : CHANGES RENDERED OUTPUT. color_X and color_Z were swapped: the
         expression overlay composited X into blue and Z into red, the reverse of
         the R/G/B mapping for X/Y/Z that the manuscript states and that the path

@@ -49,7 +49,7 @@ CLI
 """
 from __future__ import annotations
 
-__version__ = "1.2.1"
+__version__ = "1.2.2"
 
 import argparse
 import json
@@ -497,49 +497,79 @@ def render_triplet_on_he(
 def nucleus_offset(
     img,
     pts_px: np.ndarray,
-    search_px: int = 10,
+    um_per_px: float,
+    margin_um: float = 7.0,
+    near_um: float = 4.0,
+    n_null: int = 5000,
+    seed: int = 0,
 ) -> Dict[str, object]:
     """
-    Measure how far each cell centroid sits from the nearest dark spot.
+    Measure how well the cell centroids sit on nuclei in the H&E.
 
-    Haematoxylin stains nuclei dark, so a well-registered centroid should sit on
-    or beside an intensity minimum. For every centroid this finds the darkest
-    pixel within ``search_px`` and returns the displacements. A systematic
-    registration error shows up as a median (dx, dy) away from zero; honest
-    scatter from segmentation shows a median near zero with a wider spread.
+    Haematoxylin stains nuclei dark, so registered centroids should fall closer
+    to nuclei than arbitrary points in the same patch do. Nuclei are found as
+    dark blobs against a local background, and the centroids are scored by the
+    distance to the nearest one. The same score over random points gives the
+    chance level: in dense tissue something dark is always nearby, so the raw
+    distance means nothing without that comparison.
 
-    Points whose window leaves the image are skipped.
+    Every length here is in micrometres and converted with ``um_per_px``. An
+    earlier version searched a fixed +-10 px window, which at 0.183 um/px is
+    1.8 um -- smaller than one nucleus -- so the window sat inside a single
+    nucleus and measured texture rather than position.
+
+    Note what this can and cannot separate. ``cells.parquet`` centroids are
+    centroids of the *cell*, not the nucleus, so even perfect registration
+    leaves a gap of a few micrometres in large or polarised cells. A distance
+    near the chance level means the overlay is misregistered; a distance below
+    it does not prove registration is exact, because the cell-to-nucleus offset
+    is folded in.
     """
+    import cv2
+
     g = np.asarray(img.convert("L"), dtype=np.float32)
     H, W = g.shape
-    r = int(max(1, search_px))
-    yy, xx = np.mgrid[0:2 * r + 1, 0:2 * r + 1]
-    dxs, dys = [], []
-    for px, py in np.asarray(pts_px, dtype=float):
-        cx, cy = int(round(px)), int(round(py))
-        if cx - r < 0 or cy - r < 0 or cx + r >= W or cy + r >= H:
-            continue
-        win = g[cy - r:cy + r + 1, cx - r:cx + r + 1]
-        # Weighted centroid of the darkest pixels, not the single darkest one:
-        # a flat-bottomed nucleus gives many tied minima and argmin would always
-        # take the first in scan order, biasing every measurement upward.
-        dark = float(win.max()) - win
-        thr = float(np.percentile(dark, 85.0))
-        w = np.clip(dark - thr, 0.0, None)
-        tot = float(w.sum())
-        if tot <= 0.0:
-            continue
-        dxs.append(float((w * xx).sum()) / tot - r)
-        dys.append(float((w * yy).sum()) / tot - r)
-    if not dxs:
+
+    k = max(3, int(round(15.0 / float(um_per_px))))   # local background, ~15 um
+    k += 1 - (k % 2)                                   # odd window for cv2.blur
+    dark = cv2.blur(g, (k, k)) - g
+    mask = cv2.morphologyEx((dark > 12.0).astype(np.uint8),
+                            cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n_lab, _, stats, cent = cv2.connectedComponentsWithStats(mask, 8)
+    if n_lab <= 1:
         return {"n": 0}
-    dx = np.asarray(dxs, dtype=float)
-    dy = np.asarray(dys, dtype=float)
-    d = np.hypot(dx, dy)
-    return {"n": int(dx.size),
-            "median_dx_px": float(np.median(dx)), "median_dy_px": float(np.median(dy)),
-            "median_dist_px": float(np.median(d)), "p90_dist_px": float(np.percentile(d, 90)),
-            "search_px": r}
+    area_um2 = stats[1:, cv2.CC_STAT_AREA].astype(float) * float(um_per_px) ** 2
+    nuc = cent[1:][(area_um2 > 5.0) & (area_um2 < 200.0)]
+    if len(nuc) == 0:
+        return {"n": 0}
+
+    m = float(margin_um) / float(um_per_px)
+
+    def inside(p: np.ndarray) -> np.ndarray:
+        return p[(p[:, 0] > m) & (p[:, 0] < W - m) & (p[:, 1] > m) & (p[:, 1] < H - m)]
+
+    def nearest(p: np.ndarray):
+        d = np.hypot(p[:, 0, None] - nuc[None, :, 0], p[:, 1, None] - nuc[None, :, 1])
+        return d.min(axis=1), d.argmin(axis=1)
+
+    P = inside(np.asarray(pts_px, dtype=float))
+    if len(P) == 0:
+        return {"n": 0}
+    rng = np.random.default_rng(seed)
+    Q = inside(np.column_stack([rng.uniform(0, W, n_null), rng.uniform(0, H, n_null)]))
+
+    dP, iP = nearest(P)
+    dQ, _ = nearest(Q)
+    v = nuc[iP] - P
+    near = float(near_um) / float(um_per_px)
+    return {"n": int(len(P)), "n_nuclei": int(len(nuc)),
+            "median_um": float(np.median(dP)) * um_per_px,
+            "null_um": float(np.median(dQ)) * um_per_px,
+            "frac_near": float((dP < near).mean()),
+            "frac_near_null": float((dQ < near).mean()),
+            "median_dx_um": float(np.median(v[:, 0])) * um_per_px,
+            "median_dy_um": float(np.median(v[:, 1])) * um_per_px,
+            "near_um": float(near_um)}
 
 
 def draw_cell_positions(img, pts_px: np.ndarray, radius: int = 3):
@@ -593,7 +623,6 @@ def overlay_patch_results(
     target_um_per_px: float = TARGET_UM_PER_PX,
     desaturate_amount: float = 0.7,
     qc: bool = True,
-    qc_search_px: int = 10,
     clear: bool = True,
 ) -> int:
     """
@@ -681,17 +710,24 @@ def overlay_patch_results(
         (df_cells["y"].to_numpy(dtype=float) - oy) / target_um_per_px])
     if qc:
         draw_cell_positions(bg, pts).save(over / "_patch_cells.png")
-        off = nucleus_offset(img, pts, search_px=qc_search_px)
+        off = nucleus_offset(img, pts, target_um_per_px)
         if off.get("n"):
-            um = target_um_per_px
-            print("[he_overlay] nucleus offset over %d cells (search +-%d px): "
-                  "median (dx, dy) = (%+.1f, %+.1f) px = (%+.2f, %+.2f) um | "
-                  "median |d| = %.1f px = %.2f um | p90 = %.1f px"
-                  % (off["n"], off["search_px"],
-                     off["median_dx_px"], off["median_dy_px"],
-                     off["median_dx_px"] * um, off["median_dy_px"] * um,
-                     off["median_dist_px"], off["median_dist_px"] * um,
-                     off["p90_dist_px"]))
+            # The fraction landing on a nucleus separates the cases better than
+            # the median does: a patch shifted by one nuclear diameter still has
+            # a median near the chance level, because something dark is always
+            # nearby, but its hit rate drops below chance.
+            ratio = off["frac_near"] / max(off["frac_near_null"], 1e-9)
+            verdict = ("good" if ratio >= 2.0 else
+                       "marginal" if ratio >= 1.2 else
+                       "at chance -- check the alignment")
+            print("[he_overlay] registration %s: %d cells vs %d nuclei | "
+                  "on a nucleus within %.0f um: %.0f%% (chance %.0f%%) | "
+                  "median distance %.2f um (chance %.2f um) | "
+                  "systematic (dx, dy) = (%+.2f, %+.2f) um"
+                  % (verdict, off["n"], off["n_nuclei"], off["near_um"],
+                     100 * off["frac_near"], 100 * off["frac_near_null"],
+                     off["median_um"], off["null_um"],
+                     off["median_dx_um"], off["median_dy_um"]))
 
     db_keys = _db_backed_keys(phi)
     sort_col = next((c for c in ("pi", "support", "score") if c in gam.columns), None)
@@ -745,10 +781,7 @@ def _main(argv=None) -> int:
     ap.add_argument("--direction", choices=["auto", "he2xen", "xen2he"], default="auto")
     ap.add_argument("--pad-um", type=float, default=0.0)
     ap.add_argument("--no-qc", action="store_true",
-                    help="skip _patch_cells.png and the nucleus-offset measurement")
-    ap.add_argument("--qc-search-px", type=int, default=10,
-                    help="radius searched for the nearest dark spot (default 10 px "
-                         "= 1.8 um on the 0.183 um/px grid)")
+                    help="skip _patch_cells.png and the registration measurement")
     ap.add_argument("--desaturate", type=float, default=0.7,
                     help="drain colour from the overlay background: 0 keeps the "
                          "H&E as scanned, 1 is plain grey (default 0.7). The "
@@ -765,7 +798,7 @@ def _main(argv=None) -> int:
         result_dir=a.result_dir, bbox_um=tuple(a.bbox_um) if a.bbox_um else None,
         top=a.top, level=a.level, direction=a.direction, pad_um=a.pad_um,
         target_um_per_px=a.target_um_per_px, desaturate_amount=a.desaturate,
-        qc=not a.no_qc, qc_search_px=a.qc_search_px, clear=not a.no_clear)
+        qc=not a.no_qc, clear=not a.no_clear)
     return 0
 
 

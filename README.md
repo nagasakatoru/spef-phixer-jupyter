@@ -1,4 +1,4 @@
-# SpeF-Phixer v1.2.1
+# SpeF-Phixer v1.2.2
 
 **Spatially-extended Flow Phixer (SpeF-Phixer)** is a framework for spatially resolved directional gene-dependency and gene-triplet inference based on φ-mixing.
 
@@ -282,12 +282,16 @@ eosin/haematoxylin contrast to recognise the tissue. `_patch_he.png` is always w
 as scanned.
 
 Registration is measured rather than eyeballed. Each run writes
-`overlays/_patch_cells.png`, the patch with every cell centroid marked, and reports
-the median displacement from each centroid to the dark spot beside it -- haematoxylin
-stains nuclei, so a registered centroid should sit on one. A median `(dx, dy)` away
-from zero means a systematic error; a median near zero with a wider spread is ordinary
-segmentation scatter. `--qc-search-px` sets the radius searched and `--no-qc` skips the
-whole step.
+`overlays/_patch_cells.png`, the patch with every cell centroid marked, and reports how
+well the centroids land on nuclei -- haematoxylin stains nuclei dark, so registered
+centroids should fall closer to them than arbitrary points in the same patch do. That
+chance level is reported beside the result, because in dense tissue something dark is
+always nearby and the raw distance on its own means nothing. `--no-qc` skips the step.
+
+Read the verdict with one caveat: `cells.parquet` holds centroids of the *cell*, not the
+nucleus, so even exact registration leaves a gap of a few micrometres in large or
+polarised cells. `at chance` means the overlay is misregistered; `good` does not prove
+registration is exact, because that cell-to-nucleus gap is folded into the same number.
 
 Overlays land in the same layout the core pipeline uses:
 `overlays/mediated/{X}_{Y}_{Z}.png`, `overlays/converged/{X}_{Y}_{Z}.png`, and copies
@@ -646,7 +650,7 @@ If you use SpeF-Phixer in your research, please cite the corresponding manuscrip
   title={SpeF-Phixer: Spatially-extended Flow Phixer for spatially resolved directional gene-dependency inference},
   author={Toru Nagasaka},
   year={2026},
-  version={1.2.1},
+  version={1.2.2},
   url={https://github.com/nagasakatoru/spef-phixer-jupyter}
 }
 ```

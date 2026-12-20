@@ -58,10 +58,16 @@ Main Functions
 - run_gam_on_consensus_triplets(): GAM analysis on consensus triplets
 - render_bundle_overlay(): Generate spatial overlay visualizations
 
-Version: 1.1.3
+Version: 1.1.4
 
 Changelog
 ---------
+1.1.4 : The H&E behind an overlay is desaturated before the paths are drawn.
+        render_bundle_overlay composites the three genes' expression additively
+        into R, G and B, so a pink H&E leaves the red channel no headroom and
+        gene X is lost while Y and Z still read. he_overlay's --desaturate
+        (default 0.7) drains colour from the background only; _patch_he.png is
+        still written as scanned. No change to results.
 1.1.3 : H&E overlays are resampled onto the manuscript pixel grid instead of
         being cropped at native resolution, and they now land in the standard
         overlays/{mediated,converged} layout with RegNetwork-backed copies in

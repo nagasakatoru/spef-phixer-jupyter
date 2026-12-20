@@ -28,6 +28,12 @@ The CSV does not record which way it maps.  ``direction="auto"`` (the default)
 transforms the whole Xenium field under both readings and keeps the one whose
 footprint matches the H&E dimensions.  Pass ``he2xen`` or ``xen2he`` to force it.
 
+The overlay background is desaturated by default.  ``render_bundle_overlay``
+composites the three genes' expression additively into R, G and B, and a pink H&E
+leaves the red channel no headroom, so gene X disappears while Y and Z read fine.
+``--desaturate`` controls how much colour is drained; ``_patch_he.png`` is always
+written as scanned.
+
 Output layout mirrors the core pipeline: ``overlays/mediated/{X}_{Y}_{Z}.png``,
 ``overlays/converged/{X}_{Y}_{Z}.png``, and copies of database-backed triplets in
 ``overlays/both_true/``.  Those three directories are cleared before writing, so
@@ -43,7 +49,7 @@ CLI
 """
 from __future__ import annotations
 
-__version__ = "1.1.3"
+__version__ = "1.1.4"
 
 import argparse
 import json
@@ -337,6 +343,29 @@ def _to_rgb_u8(a: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(a)
 
 
+def desaturate(img, amount: float = 0.7):
+    """
+    Pull an RGB image toward its luminance.
+
+    The expression maps are composited additively into the R, G and B channels,
+    so a pink H&E leaves the red channel (gene X) with no headroom while green and
+    blue still read.  Draining the background's colour restores that headroom for
+    all three.  ``amount`` is 0 for the image as scanned and 1 for plain grey;
+    in between keeps enough eosin/haematoxylin contrast to recognise the tissue.
+    """
+    from PIL import Image
+
+    a = float(np.clip(amount, 0.0, 1.0))
+    if a <= 0.0:
+        return img
+    arr = np.asarray(img, dtype=np.float32)
+    if arr.ndim != 3 or arr.shape[-1] < 3:
+        return img
+    lum = (0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2])
+    out = arr[..., :3] * (1.0 - a) + lum[..., None] * a
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), mode="RGB")
+
+
 def warp_patch(
     he_path: os.PathLike,
     bbox_um: Tuple[float, float, float, float],
@@ -498,6 +527,7 @@ def overlay_patch_results(
     direction: str = "auto",
     pad_um: float = 0.0,
     target_um_per_px: float = TARGET_UM_PER_PX,
+    desaturate_amount: float = 0.7,
     clear: bool = True,
 ) -> int:
     """
@@ -574,7 +604,10 @@ def overlay_patch_results(
     else:
         for d in (med_dir, con_dir, both_dir):
             d.mkdir(parents=True, exist_ok=True)
-    img.save(over / "_patch_he.png")
+    img.save(over / "_patch_he.png")          # as scanned, for reading the tissue
+    bg = desaturate(img, desaturate_amount)
+    if desaturate_amount > 0:
+        print("[he_overlay] overlay background desaturated by %.2f" % desaturate_amount)
 
     db_keys = _db_backed_keys(phi)
     sort_col = next((c for c in ("pi", "support", "score") if c in gam.columns), None)
@@ -596,7 +629,7 @@ def overlay_patch_results(
             mode, out_png = "converged", con_dir / ("%s_%s_%s.png" % (X, Y, Z))
         else:
             continue                       # undetermined, or both set
-        if render_triplet_on_he(df_cells, (X, Y, Z), img, origin,
+        if render_triplet_on_he(df_cells, (X, Y, Z), bg, origin,
                                 target_um_per_px, out_png, mode=mode):
             n += 1
             if (X.upper(), Y.upper(), Z.upper()) in db_keys:
@@ -627,6 +660,11 @@ def _main(argv=None) -> int:
                     help="output resolution (default %.3f, the manuscript grid)" % TARGET_UM_PER_PX)
     ap.add_argument("--direction", choices=["auto", "he2xen", "xen2he"], default="auto")
     ap.add_argument("--pad-um", type=float, default=0.0)
+    ap.add_argument("--desaturate", type=float, default=0.7,
+                    help="drain colour from the overlay background: 0 keeps the "
+                         "H&E as scanned, 1 is plain grey (default 0.7). The "
+                         "expression maps are additive in R/G/B, so a pink "
+                         "background hides gene X")
     ap.add_argument("--no-clear", action="store_true",
                     help="keep overlays from earlier runs instead of clearing")
     ap.add_argument("--bbox-um", nargs=4, type=float, default=None,
@@ -637,7 +675,8 @@ def _main(argv=None) -> int:
         xenium_dir=a.xenium_dir, he_image=a.he_image, alignment=a.alignment,
         result_dir=a.result_dir, bbox_um=tuple(a.bbox_um) if a.bbox_um else None,
         top=a.top, level=a.level, direction=a.direction, pad_um=a.pad_um,
-        target_um_per_px=a.target_um_per_px, clear=not a.no_clear)
+        target_um_per_px=a.target_um_per_px, desaturate_amount=a.desaturate,
+        clear=not a.no_clear)
     return 0
 
 

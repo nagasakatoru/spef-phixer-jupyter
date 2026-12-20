@@ -1,4 +1,4 @@
-# SpeF-Phixer v1.1.3
+# SpeF-Phixer v1.1.4
 
 **Spatially-extended Flow Phixer (SpeF-Phixer)** is a framework for spatially resolved directional gene-dependency and gene-triplet inference based on φ-mixing.
 
@@ -185,6 +185,14 @@ transforms the whole Xenium field and keeps the reading whose footprint matches 
 H&E dimensions. Pass `he2xen` or `xen2he` to force it. Each run prints both candidates
 with their implied resolution and fit, and writes `overlays/_patch_he.png` — the bare
 resampled patch — so the registration can be checked before reading the overlays.
+
+`render_bundle_overlay` composites the three genes' expression additively into the
+red, green and blue channels. On a pink H&E the red channel has no headroom left, so
+gene X disappears while Y and Z read fine; the background is therefore desaturated
+before the paths are drawn. `--he-desaturate` controls how much colour is drained —
+0 keeps the H&E as scanned, 1 is plain grey, and the default 0.7 keeps enough
+eosin/haematoxylin contrast to recognise the tissue. `_patch_he.png` is always written
+as scanned.
 
 Overlays land in the same layout the core pipeline uses:
 `overlays/mediated/{X}_{Y}_{Z}.png`, `overlays/converged/{X}_{Y}_{Z}.png`, and copies
@@ -469,8 +477,8 @@ output/example_patch/
 - **overlays/**: optional spatial visualization outputs
 - **overlays/both_true/**: copies of the overlays whose XY and YZ edges are both in
   RegNetwork
-- **overlays/_patch_he.png**: the resampled H&E patch on its own, for checking
-  registration before reading the overlays
+- **overlays/_patch_he.png**: the resampled H&E patch on its own, colour as scanned,
+  for checking registration before reading the overlays
 
 ## Core parameters
 
@@ -540,7 +548,7 @@ If you use SpeF-Phixer in your research, please cite the corresponding manuscrip
   title={SpeF-Phixer: Spatially-extended Flow Phixer for spatially resolved directional gene-dependency inference},
   author={Toru Nagasaka},
   year={2026},
-  version={1.1.3},
+  version={1.1.4},
   url={https://github.com/nagasakatoru/spef-phixer-jupyter}
 }
 ```
